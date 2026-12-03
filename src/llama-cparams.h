@@ -41,8 +41,6 @@ struct llama_cparams {
     bool offload_kqv;
     bool flash_attn;
     bool auto_fa;
-    bool fused_lid;          // use fused lightning indexer
-    bool auto_flid;
     bool fused_dsv4_hc_pre;
     bool fused_dsv4_hc_norm_f16; // hc norm output stored as f16 at prefill (written by the backend's fused combine + norm)
     bool fused_dsv4_hc_gate_f16; // hc up GEMM output (the mix gate) stored as f16 at prefill, read as f16 by the gated HC pre

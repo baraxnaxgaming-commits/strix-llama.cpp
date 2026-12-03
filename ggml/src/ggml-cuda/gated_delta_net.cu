@@ -31,14 +31,14 @@ static __device__ __forceinline__ float gdn_warp_reduce_sum32(float x) {
 #define GDN_DPP_REDUCE 1
 #endif // defined(GGML_USE_HIP) && (defined(RDNA3) || defined(RDNA4))
 
-template <int width>
+template <int width, bool only_lane0_is_used = false>
 static __device__ __forceinline__ float gdn_warp_reduce_sum(const float x) {
 #if defined(GDN_DPP_REDUCE)
     if constexpr (width == 32) {
         return gdn_warp_reduce_sum32(x);
     }
 #endif // defined(GDN_DPP_REDUCE)
-    return warp_reduce_sum<width>(x);
+    return warp_reduce_sum<width, only_lane0_is_used>(x);
 }
 
 static constexpr int gated_delta_net_num_warps(int cc) {
@@ -157,7 +157,7 @@ gated_delta_net_cuda(const float * q,
                 attn_partial += s_shard[r] * q_reg[r];
             }
 
-            float attn_col = gdn_warp_reduce_sum<warp_size>(attn_partial);
+            float attn_col = gdn_warp_reduce_sum<warp_size, true>(attn_partial);
 
             if (lane == 0) {
                 attn_data[col] = attn_col * scale;
@@ -186,7 +186,7 @@ gated_delta_net_cuda(const float * q,
                 attn_partial += s_shard[r] * q_reg[r];
             }
 
-            float attn_col = gdn_warp_reduce_sum<warp_size>(attn_partial);
+            float attn_col = gdn_warp_reduce_sum<warp_size, true>(attn_partial);
 
             if (lane == 0) {
                 attn_data[col] = attn_col * scale;
@@ -318,7 +318,7 @@ gated_delta_net_kda_tiled_128_cuda(const float * q,
                 s_shard[r] = expf(g_shared[tt][i]) * s_shard[r] + k_reg[r] * delta_col;
                 attn_partial += s_shard[r] * q_reg[r];
             }
-            const float attn_col = gdn_warp_reduce_sum<warp_size>(attn_partial);
+            const float attn_col = gdn_warp_reduce_sum<warp_size, true>(attn_partial);
             if (lane == 0) {
                 dst[(int64_t) t * S_v * H + col] = attn_col * scale;
             }

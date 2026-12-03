@@ -119,6 +119,9 @@ struct llama_context {
 
     void detach_threadpool();
 
+    using ggml_threadpool_pause_t = void (*)(ggml_threadpool_t);
+    ggml_threadpool_pause_t pause_fn = nullptr;
+
     void set_n_threads(int32_t n_threads, int32_t n_threads_batch);
 
     void set_abort_callback(bool (*abort_callback)(void * data), void * abort_callback_data);

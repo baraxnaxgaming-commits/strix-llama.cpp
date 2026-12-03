@@ -1184,7 +1184,7 @@ ggml_tensor * llama_model_deepseek4::graph::build_attention_impl(
     ggml_tensor * out = nullptr;
     if (inp_mtp) {
         out = build_attn(inp_mtp,
-                nullptr, nullptr, nullptr,
+                nullptr, nullptr,
                 q, kv, kv,
                 nullptr, layer.attn_sinks, nullptr,
                 1.0f/sqrtf(float(n_embd_head)), il);

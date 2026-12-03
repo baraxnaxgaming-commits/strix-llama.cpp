@@ -3354,7 +3354,7 @@ void ggml_cuda_mul_mat_id_weighted_rdna3_5(
 
     ggml_cuda_pool_alloc<block_q8_1> y_q8(ctx.pool(), n_used * nblocks);
     quantize_row_q8_1_cuda(
-        (const float *) y->data, y_q8.get(),
+        (const float *) y->data, y->type, y_q8.get(),
         ncols,
         y->nb[1] / sizeof(float), y->nb[2] / sizeof(float), y->nb[3] / sizeof(float),
         y->ne[0], y->ne[1], y->ne[2], y->ne[3], ctx.stream());

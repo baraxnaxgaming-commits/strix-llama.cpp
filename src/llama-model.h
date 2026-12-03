@@ -1102,6 +1102,11 @@ struct llama_model {
 
     llama_memory_i * create_memory(const llama_memory_params & params, const llama_cparams & cparams) const;
 
+    // graph size budget: max graph nodes per model tensor
+    virtual uint32_t graph_nodes_per_tensor() const { return 8; }
+    // fork: ubatch-scaled graph node floor (see graph_max_nodes); 0 = no ubatch term
+    virtual uint32_t graph_nodes_per_ubatch() const { return 0; }
+
     ggml_cgraph * build_graph(const llm_graph_params & params) const;
 
     virtual void load_stats  (llama_model_loader & ml) = 0;

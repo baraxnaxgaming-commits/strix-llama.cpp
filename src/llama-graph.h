@@ -1168,7 +1168,7 @@ struct llm_graph_context {
     const llama_cparams & cparams;
     const llama_ubatch  & ubatch;
 
-    const llama_prec_policy & prec_policy;
+    const llama_prec_policy * prec_policy;
 
     const int64_t n_embd;
     const int64_t n_layer;

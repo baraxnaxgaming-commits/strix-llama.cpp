@@ -1565,6 +1565,14 @@ bool llama_batch_ext::set_output(int32_t idx, bool output_last) {
     return true;
 }
 
+bool llama_batch_ext::set_decision_order(int32_t idx, int32_t order) {
+    if (idx < 0 || idx >= (int32_t) tokens.size()) {
+        return false;
+    }
+    tokens[idx].decision_order = order;
+    return true;
+}
+
 bool llama_batch_ext::set_span(int32_t idx, int32_t span) {
     if (idx < 0 || idx >= (int32_t) tokens.size() || span < 0) {
         return false;
@@ -1674,6 +1682,10 @@ bool llama_batch_ext_set_pool_span(llama_batch_ext * batch, int32_t idx, int32_t
 
 bool llama_batch_ext_set_pool_span_type(llama_batch_ext * batch, int32_t span, llama_pool_span_type type) {
     return batch->set_span_type(span, type);
+}
+
+bool llama_batch_ext_set_decision_order(llama_batch_ext * batch, int32_t idx, llama_decision_order order) {
+    return batch->set_decision_order(idx, order);
 }
 
 bool llama_batch_ext_set_attn_scope(llama_batch_ext * batch, int32_t idx, int32_t scope) {

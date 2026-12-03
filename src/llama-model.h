@@ -1107,6 +1107,9 @@ struct llama_model {
     // fork: ubatch-scaled graph node floor (see graph_max_nodes); 0 = no ubatch term
     virtual uint32_t graph_nodes_per_ubatch() const { return 0; }
 
+    // apply Hadamard transform to the lightning indexer keys
+    virtual bool lid_k_hdmd() const { return false; }
+
     ggml_cgraph * build_graph(const llm_graph_params & params) const;
 
     virtual void load_stats  (llama_model_loader & ml) = 0;

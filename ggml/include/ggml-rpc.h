@@ -6,11 +6,16 @@
 extern "C" {
 #endif
 
-#define RPC_PROTO_MAJOR_VERSION    10
+#define RPC_PROTO_MAJOR_VERSION    11
 #define RPC_PROTO_MINOR_VERSION    0
-#define RPC_PROTO_PATCH_VERSION    5
+#define RPC_PROTO_PATCH_VERSION    3
+
 #ifdef  __cplusplus
-static_assert(GGML_OP_COUNT == 104, "GGML_OP_COUNT has changed - update RPC_PROTO_PATCH_VERSION");
+<<<<<<< C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\U
+static_assert(GGML_OP_COUNT == 101, "GGML_OP_COUNT has changed - update RPC_PROTO_PATCH_VERSION");
+=======
+static_assert(GGML_OP_COUNT == 102, "GGML_OP_COUNT has changed - update RPC_PROTO_PATCH_VERSION");
+>>>>>>> C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\B
 #endif
 
 #define GGML_RPC_MAX_SERVERS       16

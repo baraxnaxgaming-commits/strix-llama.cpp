@@ -9,7 +9,6 @@
 #include "../src/llama-ext.h"
 
 #include <algorithm>
-#include <array>
 #include <cinttypes>
 #include <cmath>
 #include <cstddef>
@@ -20,7 +19,6 @@
 #include <memory>
 #include <random>
 #include <regex>
-#include <set>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -54,6 +52,7 @@ static double nmse(const std::vector<float> & a, const std::vector<float> & b) {
 struct tensor_data_params {
     size_t seed;
     float  stdev;
+    bool   pos_invariant; // remove the dependency on the absolute position where weights allow it
 };
 
 // fills the values of one tensor, the name carries whatever the property needs
@@ -133,8 +132,18 @@ static void fill_exp_probs_b(std::vector<float> & dst, const char *, const tenso
     }
 }
 
+// SSMax scales Q by s * log(pos + 1) + b, a zero slope keeps it constant
+static void fill_ssmax_s(std::vector<float> & dst, const char * name, const tensor_data_params & params) {
+    if (params.pos_invariant) {
+        std::fill(dst.begin(), dst.end(), 0.0f);
+    } else {
+        fill_normal(dst, name, params);
+    }
+}
+
 // a tensor whose values hold a property of their own, matched on a substring of its name, first match wins
 static const struct { const char * match; tensor_filler fill; } TENSOR_FILLERS[] = {
+    { "ssmax.weight", fill_ssmax_s      },
     { "ssm_a",        fill_ssm_a        },
     { "_resid_",      fill_resid_gate   },
     { "exp_probs_b",  fill_exp_probs_b  },
@@ -179,10 +188,6 @@ static void usage(char ** argv) {
     LOG("  -o, --out <dir>          Save generated test models to <dir> instead of running backend tests\n");
     LOG("  -v <N>                   Set log verbosity level\n");
     LOG("  -b, --backend <backend>  Run only on the given backend device\n");
-    LOG("  --hrx-devices           Check automatic and explicit Inkling device placement\n");
-    LOG("  --mtp-cache-only        Test Qwen4Exp MTP cache growth on CPU and on the first ROCm and Vulkan devices\n");
-    LOG("  --qwen4exp-merged       Test that a Qwen4Exp file with merged shared-input weights gives the logits of the separate weights\n");
-    LOG("  --qwen35-merged         The same for a Qwen3.5 file\n");
     LOG("  --rpc <endpoints>        Add RPC servers (comma-separated host:port), must precede -b\n");
     LOG("  --kv-shift               Check K-shift against a decode at the shifted positions (CPU only)\n");
     LOG("  -h, --help               Show this help message\n\n");
@@ -520,7 +525,7 @@ static gguf_context_ptr get_gguf_ctx(const llm_arch arch, const bool moe, const 
         ms.add_kv(LLM_KV_ATTENTION_SLIDING_WINDOW_PATTERN, pattern);
     } else if (arch == LLM_ARCH_COHERE2MOE || arch == LLM_ARCH_MIMO2 || arch == LLM_ARCH_STEP35 || arch == LLM_ARCH_SPARK2_5 ||
             arch == LLM_ARCH_MUSE_GLIMMER || arch == LLM_ARCH_MUSE_SPARK || arch == LLM_ARCH_GRANITE_SWA || arch == LLM_ARCH_DOTS3NOTE ||
-            arch == LLM_ARCH_KOLIBRI1 || arch == LLM_ARCH_MAPLE || arch == LLM_ARCH_FLINT || arch == LLM_ARCH_BEAM || arch == LLM_ARCH_RICURSIVE || arch == LLM_ARCH_DOMYN_EDGE ||
+            arch == LLM_ARCH_KOLIBRI1 || arch == LLM_ARCH_MAPLE || arch == LLM_ARCH_FLINT || arch == LLM_ARCH_BEAM || arch == LLM_ARCH_ERGO || arch == LLM_ARCH_RICURSIVE || arch == LLM_ARCH_DOMYN_EDGE ||
             arch == LLM_ARCH_HY_V4_FLASH) {
         std::vector<uint32_t> pattern;
         pattern.reserve(n_layer);
@@ -885,6 +890,11 @@ static gguf_context_ptr get_gguf_ctx(const llm_arch arch, const bool moe, const 
         ms.add_kv(LLM_KV_EXPERT_WEIGHTS_NORM,     true);
     }
 
+    if (arch == LLM_ARCH_ERGO) {
+        ms.add_kv(LLM_KV_EXPERT_WEIGHTS_SCALE, 2.5f);
+        ms.add_kv(LLM_KV_EXPERT_WEIGHTS_NORM,  true);
+    }
+
     if (arch == LLM_ARCH_MAION_CODER) {
         ms.add_kv(LLM_KV_MOE_LATENT_SIZE, n_embd / 2);
         ms.add_kv(LLM_KV_EXPERT_FEED_FORWARD_LENGTH, std::vector<uint32_t>{n_ff, n_ff / 2, n_ff, n_ff});
@@ -951,171 +961,16 @@ static bool silent_model_load_progress(float /*progress*/, void * /*user_data*/)
     return true;
 }
 
-// dev == nullptr: CPU
-static void test_mtp_cache_only_dev(ggml_backend_dev_t dev, const size_t seed, const float stdev) {
-    gguf_context_ptr meta = get_gguf_ctx(LLM_ARCH_QWEN4EXP, true);
-    const uint32_t sections[] = { 8, 8, 0, 0 };
-    gguf_set_val_u32(meta.get(), "qwen4exp.nextn_predict_layers", 1);
-    gguf_set_val_u32(meta.get(), "qwen4exp.context_length", 4096);
-    gguf_set_val_u32(meta.get(), "qwen4exp.embedding_length", 32);
-    gguf_set_val_u32(meta.get(), "qwen4exp.attention.head_count", 1);
-    gguf_set_val_u32(meta.get(), "qwen4exp.attention.head_count_kv", 1);
-    gguf_set_val_u32(meta.get(), "qwen4exp.attention.key_length", 32);
-    gguf_set_val_u32(meta.get(), "qwen4exp.attention.value_length", 32);
-    gguf_set_val_u32(meta.get(), "qwen4exp.rope.dimension_count", 32);
-    gguf_set_arr_data(meta.get(), "qwen4exp.rope.dimension_sections", GGUF_TYPE_UINT32, sections, 4);
-    gguf_set_val_u32(meta.get(), "qwen4exp.attention.indexer.head_count", 1);
-    gguf_set_val_u32(meta.get(), "qwen4exp.attention.indexer.key_length", 32);
-    gguf_set_val_u32(meta.get(), "qwen4exp.attention.indexer.top_k", 8);
-    gguf_set_arr_data(meta.get(), "qwen4exp.ple.layers", GGUF_TYPE_UINT32, nullptr, 0);
-
-    ggml_backend_dev_t devices[] = { dev, nullptr };
-    llama_model_params mp = llama_model_default_params();
-    mp.devices = devices;
-    if (dev == nullptr) {
-        mp.n_gpu_layers = 0;
-    }
-    mp.use_extra_bufts = false;
-    mp.load_mtp = true;
-    tensor_data_params data = { seed, stdev };
-    llama_model_ptr model(llama_model_init_from_user(meta.get(), set_tensor_data, &data, mp));
-    GGML_ASSERT(model);
-
-    struct observations {
-        int stores = 0;
-        int queries = 0;
-    } seen[2];
-    llama_context_params cp = llama_context_default_params();
-    cp.n_ctx = cp.n_batch = cp.n_ubatch = 4096;
-    cp.n_seq_max = 1;
-    cp.n_rs_seq = 0;
-    cp.n_threads = cp.n_threads_batch = 4;
-    cp.ctx_type = LLAMA_CONTEXT_TYPE_MTP;
-    cp.flash_attn_type = LLAMA_FLASH_ATTN_TYPE_ENABLED;
-    cp.cb_eval = [](ggml_tensor * t, bool ask, void * opaque) {
-        if (!ask) { return false; }
-        auto & seen = *static_cast<observations *>(opaque);
-        if (strstr(t->name, "indexer_q-") != nullptr) { ++seen.queries; }
-        if (t->op == GGML_OP_SET_ROWS && t->src[1]->type == GGML_TYPE_I64) {
-            auto * ids = t->src[1];
-            std::vector<int64_t> rows(ggml_nelements(ids));
-            ggml_backend_tensor_get(ids, rows.data(), 0, ggml_nbytes(ids));
-            for (const int64_t row : rows) { GGML_ASSERT(row >= 0 && row < t->ne[1]); }
-            ++seen.stores;
-        }
-        return false;
-    };
-
-    std::vector<uint8_t> states[2];
-    std::vector<float> logits[2];
-    const std::vector<float> hidden(llama_model_n_embd_out(model.get()), 0.125f);
-    const int n_vocab = llama_vocab_n_tokens(llama_model_get_vocab(model.get()));
-    for (int pruned = 0; pruned < 2; ++pruned) {
-        cp.cb_eval_user_data = &seen[pruned];
-        llama_context_ptr ctx(llama_init_from_model(model.get(), cp));
-        GGML_ASSERT(ctx);
-        llama_set_embeddings_nextn(ctx.get(), true, pruned != 0);
-        llama_batch_ext_ptr batch(llama_batch_ext_init(ctx.get()));
-        const auto run = [&](int first, int count, bool output) {
-            llama_batch_ext_clear(batch.get());
-            for (int i = first; i < first + count; ++i) {
-                const int idx = llama_batch_ext_add_token(batch.get(), 0, i % n_vocab);
-                const llama_pos pos[] = { i, i, i, 0 };
-                GGML_ASSERT(idx >= 0);
-                GGML_ASSERT(llama_batch_ext_set_pos(batch.get(), idx, pos));
-                GGML_ASSERT(llama_batch_ext_set_embd_state(batch.get(), idx, { hidden.data(), 1, hidden.size() }));
-                llama_batch_ext_set_output_logits(batch.get(), idx, output);
-            }
-            GGML_ASSERT(llama_process(ctx.get(), LLAMA_PROCESS_TYPE_DECODE, batch.get()) == 0);
-        };
-        // Three equal catch-ups grow metadata without changing incremental-pooling shapes.
-        for (int first = 0; first < 1536; first += 512) { run(first, 512, false); }
-        GGML_ASSERT(seen[pruned].stores == 11);
-        GGML_ASSERT(pruned ? seen[pruned].queries == 0 : seen[pruned].queries > 0);
-        const auto save = [&] {
-            std::vector<uint8_t> state(llama_state_seq_get_size(ctx.get(), 0));
-            GGML_ASSERT(llama_state_seq_get_data(ctx.get(), state.data(), state.size(), 0) == state.size());
-            states[pruned].insert(states[pruned].end(), state.begin(), state.end());
-        };
-        save();
-        llama_set_embeddings_nextn(ctx.get(), true, true);
-        for (int i = 1536; i < 1540; ++i) {
-            run(i, 1, true);
-            const float * output = llama_get_logits_ith(ctx.get(), 0);
-            GGML_ASSERT(output);
-            for (int j = 0; j < n_vocab; ++j) { GGML_ASSERT(std::isfinite(output[j])); }
-            logits[pruned].insert(logits[pruned].end(), output, output + n_vocab);
-        }
-        save();
-    }
-    GGML_ASSERT(states[0] == states[1]);
-    GGML_ASSERT(logits[0].size() == logits[1].size());
-    GGML_ASSERT(memcmp(logits[0].data(), logits[1].data(), logits[0].size()*sizeof(float)) == 0);
-    LOG("PASS: Qwen4Exp MTP cache-only growth, row bounds, cache bytes and four continuation logits match the full graph (%s)\n", dev ? ggml_backend_dev_name(dev) : "CPU");
-}
-
-static int test_mtp_cache_only(const size_t seed, const float stdev) {
-    test_mtp_cache_only_dev(nullptr, seed, stdev);
-    for (const char * backend : { "ROCm", "Vulkan" }) {
-        for (size_t i = 0; i < ggml_backend_dev_count(); i++) {
-            ggml_backend_dev_t dev = ggml_backend_dev_get(i);
-            if (strcmp(ggml_backend_reg_name(ggml_backend_dev_backend_reg(dev)), backend) == 0) {
-                test_mtp_cache_only_dev(dev, seed, stdev);
-                break;
-            }
-        }
-    }
-    return 0;
-}
-
-static int test_hrx_devices() {
-    auto * hrx = ggml_backend_reg_by_name("HRX");
-    if (!hrx || ggml_backend_reg_dev_count(hrx) == 0) {
-        throw std::runtime_error("HRX device unavailable");
-    }
-    auto meta = get_gguf_ctx(LLM_ARCH_INKLING2_LOOP, false);
-    llama_model_params params = llama_model_default_params();
-    params.vocab_only = true;
-    auto load = [&] {
-        return llama_model_ptr(llama_model_init_from_user(meta.get(), set_tensor_data, nullptr, params));
-    };
-    auto model = load();
-    if (!model || size_t(llama_model_n_devices(model.get())) != ggml_backend_reg_dev_count(hrx) ||
-            llama_model_get_device(model.get(), 0) != ggml_backend_reg_dev_get(hrx, 0)) {
-        throw std::runtime_error("Inkling auto-selection did not select HRX");
-    }
-    ggml_backend_dev_t selected[] = { nullptr, nullptr };
-    params.devices = selected;
-    model = load();
-    if (!model || llama_model_n_devices(model.get()) != 0) {
-        throw std::runtime_error("Inkling ignored explicit CPU placement");
-    }
-    for (size_t i = 0; i < ggml_backend_dev_count(); ++i) {
-        auto * dev = ggml_backend_dev_get(i);
-        const auto type = ggml_backend_dev_type(dev);
-        if (ggml_backend_dev_backend_reg(dev) == hrx || (type != GGML_BACKEND_DEVICE_TYPE_GPU && type != GGML_BACKEND_DEVICE_TYPE_IGPU)) {
-            continue;
-        }
-        selected[0] = dev;
-        model = load();
-        if (!model || llama_model_n_devices(model.get()) != 1 || llama_model_get_device(model.get(), 0) != dev) {
-            throw std::runtime_error("Inkling ignored explicit GPU placement");
-        }
-    }
-    return 0;
-}
-
 static std::string get_tmp_gguf_path() {
-    static const std::string run = std::to_string(std::random_device{}());
     static size_t id = 0;
-    return (std::filesystem::temp_directory_path() / ("test-llama-archs-" + run + "-" + std::to_string(++id) + ".gguf")).string();
+    return (std::filesystem::temp_directory_path() / ("test-llama-archs-" + std::to_string(++id) + ".gguf")).string();
 }
 
 static llama_model_ptr get_model(
         struct gguf_context * gguf_ctx, FILE * file, const size_t seed, const float stdev,
         const std::vector<ggml_backend_dev_t> & devs,
         const llama_split_mode split_mode = LLAMA_SPLIT_MODE_LAYER,
-        const llama_model_tensor_buft_override * tensor_buft_overrides = nullptr) {
+        const llama_model_tensor_buft_override * tensor_buft_overrides = nullptr, bool pos_invariant = false) {
     GGML_ASSERT((gguf_ctx == nullptr) != (file == nullptr));
     llama_model_params model_params = llama_model_default_params();
     model_params.progress_callback = silent_model_load_progress;
@@ -1125,7 +980,7 @@ static llama_model_ptr get_model(
     model_params.split_mode = split_mode;
     model_params.tensor_buft_overrides = tensor_buft_overrides;
 
-    tensor_data_params tensor_params = { seed, stdev };
+    tensor_data_params tensor_params = { seed, stdev, pos_invariant };
     llama_model_ptr model(gguf_ctx != nullptr ?
         llama_model_init_from_user(gguf_ctx, set_tensor_data, &tensor_params, model_params) :
         llama_model_load_from_file_ptr(file, model_params));
@@ -1281,88 +1136,6 @@ static bool check_causal_attn_toggle(
     return ok;
 }
 
-// a qwen35 / qwen4exp file whose shared-input weights are merged as the upstream converter writes them gives the same logits
-static int test_merged_weights(const llm_arch arch, const char * arch_name, const size_t seed, const float stdev) {
-    gguf_context_ptr meta = get_gguf_ctx(arch, true);
-    llama_model_ptr model = get_model(meta.get(), nullptr, seed, stdev, {});
-    const std::string path_sep = get_tmp_gguf_path();
-    const std::string path_mrg = get_tmp_gguf_path();
-    llama_model_save_to_file(model.get(), path_sep.c_str());
-    model.reset();
-
-    ggml_context * ctx_data = nullptr;
-    gguf_context_ptr in(gguf_init_from_file(path_sep.c_str(), { false, &ctx_data }));
-    GGML_ASSERT(in && ctx_data != nullptr);
-    ggml_context_ptr ctx_data_ptr(ctx_data);
-    ggml_context_ptr ctx_mrg(ggml_init({ ggml_get_mem_size(ctx_data), nullptr, false }));
-
-    const std::vector<std::array<const char *, 3>> merges = {
-        {{ "hc_attn_down", "hc_attn_inject", "hc_attn_down_inject" }},
-        {{ "hc_ffn_down",  "hc_ffn_inject",  "hc_ffn_down_inject"  }},
-        {{ "attn_qkv",     "attn_gate",      "attn_qkv_gate"       }},
-        {{ "ssm_beta",     "ssm_alpha",      "ssm_beta_alpha"      }},
-    };
-    gguf_context_ptr out(gguf_init_empty());
-    gguf_set_kv(out.get(), in.get());
-    std::set<std::string> merged_parts;
-    for (int64_t i = 0; i < gguf_get_n_tensors(in.get()); i++) {
-        const std::string name = gguf_get_tensor_name(in.get(), i);
-        int il = -1;
-        char part[64] = {};
-        if (sscanf(name.c_str(), "blk.%d.%63[a-z_]", &il, part) == 2 && name == string_format("blk.%d.%s.weight", il, part)) {
-            for (const auto & m : merges) {
-                const std::string b = string_format("blk.%d.%s.weight", il, m[1]);
-                if (strcmp(part, m[0]) == 0 && ggml_get_tensor(ctx_data, b.c_str()) != nullptr) {
-                    merged_parts.insert(b);
-                }
-            }
-        }
-    }
-    int n_merged = 0;
-    for (int64_t i = 0; i < gguf_get_n_tensors(in.get()); i++) {
-        const std::string name = gguf_get_tensor_name(in.get(), i);
-        if (merged_parts.count(name) > 0) {
-            continue;
-        }
-        ggml_tensor * t = ggml_get_tensor(ctx_data, name.c_str());
-        int il = -1;
-        char part[64] = {};
-        if (sscanf(name.c_str(), "blk.%d.%63[a-z_]", &il, part) == 2 && name == string_format("blk.%d.%s.weight", il, part)) {
-            for (const auto & m : merges) {
-                ggml_tensor * b = ggml_get_tensor(ctx_data, string_format("blk.%d.%s.weight", il, m[1]).c_str());
-                if (strcmp(part, m[0]) != 0 || b == nullptr) {
-                    continue;
-                }
-                ggml_tensor * ab = ggml_new_tensor_2d(ctx_mrg.get(), t->type, t->ne[0], t->ne[1] + b->ne[1]);
-                ggml_set_name(ab, string_format("blk.%d.%s.weight", il, m[2]).c_str());
-                memcpy(ab->data, t->data, ggml_nbytes(t));
-                memcpy((char *) ab->data + ggml_nbytes(t), b->data, ggml_nbytes(b));
-                t = ab;
-                n_merged++;
-                break;
-            }
-        }
-        gguf_add_tensor(out.get(), t);
-    }
-    GGML_ASSERT(n_merged > 0);
-    gguf_write_to_file(out.get(), path_mrg.c_str(), false);
-
-    std::vector<std::vector<float>> logits;
-    for (const std::string & path : { path_sep, path_mrg }) {
-        FILE * file = fopen(path.c_str(), "rb");
-        GGML_ASSERT(file != nullptr);
-        auto mc = get_model_and_ctx(nullptr, file, seed, stdev, {});
-        const std::vector<llama_token> tokens = get_tokens(16, llama_vocab_n_tokens(llama_model_get_vocab(mc.first.get())), seed);
-        logits.push_back(get_logits(mc.first.get(), mc.second.get(), tokens));
-        fclose(file);
-        std::filesystem::remove(path);
-    }
-    GGML_ASSERT(logits[0].size() == logits[1].size());
-    GGML_ASSERT(memcmp(logits[0].data(), logits[1].data(), logits[0].size()*sizeof(float)) == 0);
-    LOG("PASS: %s with %d merged shared-input weights gives the logits of the separate weights\n", arch_name, n_merged);
-    return 0;
-}
-
 // speculative decoding: each step decodes a token and 0 to n_draft_max drafts, then rejects the drafts
 // the logits of the token must match a decode without drafts
 static double check_draft_rollback(llama_model * model, const std::vector<llama_token> & tokens, const std::vector<float> & logits_ref) {
@@ -1427,6 +1200,7 @@ static bool moe_mandatory(const llm_arch arch) {
         case LLM_ARCH_QWEN3MOE:
         case LLM_ARCH_QWEN3NEXT:
         case LLM_ARCH_QWEN3VLMOE:
+        case LLM_ARCH_CLEF_OMNI:
         case LLM_ARCH_QWEN35MOE:
         case LLM_ARCH_CLOVER_MOE:
         case LLM_ARCH_QWEN4EXP:
@@ -1485,6 +1259,7 @@ static bool moe_mandatory(const llm_arch arch) {
         case LLM_ARCH_ZONOS3:
         case LLM_ARCH_INKLING2:
         case LLM_ARCH_INKLING2_LOOP:
+        case LLM_ARCH_ERGO:
             return true;
         default:
             return false;
@@ -1540,7 +1315,7 @@ static bool arch_supported(const llm_arch arch) {
     if (arch == LLM_ARCH_PLM) {
         return false; // TODO tensor shapes
     }
-    if (arch == LLM_ARCH_CLEF || arch == LLM_ARCH_VLLM_DECISION2) {
+    if (arch == LLM_ARCH_CLEF || arch == LLM_ARCH_CLEF_OMNI || arch == LLM_ARCH_VLLM_DECISION2) {
         return false; // TODO decision head tensors
     }
     if (arch == LLM_ARCH_DEEPSEEK2OCR) {
@@ -2119,9 +1894,9 @@ static int test_kv_shift(const std::string & arch_filter, const size_t seed, con
             const char * config_name = moe ? "MoE" : "Dense";
 
             // the hidden states of the prefix depend on the absolute position:
-            // mistral-large4 scales attention by position, hunyuan/maincoder apply q/k norm weights after RoPE
-            const bool pos_dependent = arch == LLM_ARCH_MISTRAL_LARGE4 || arch == LLM_ARCH_HUNYUAN_MOE ||
-                                       arch == LLM_ARCH_HUNYUAN_DENSE  || arch == LLM_ARCH_MAINCODER;
+            // hunyuan/maincoder apply q/k norm weights after RoPE
+            // mistral-large4 SSMax is made constant via pos_invariant, so it uses the strict threshold
+            const bool pos_dependent = arch == LLM_ARCH_HUNYUAN_MOE || arch == LLM_ARCH_HUNYUAN_DENSE || arch == LLM_ARCH_MAINCODER;
             const double thold = pos_dependent ? 1e-4 : 1e-6;
 
             // at least 4 layers, so that "every 4th layer" patterns (NoPE, full attention) are covered
@@ -2137,7 +1912,7 @@ static int test_kv_shift(const std::string & arch_filter, const size_t seed, con
 
             llama_model_ptr model;
             try {
-                model = get_model(gguf_ctx.get(), nullptr, seed, stdev, {});
+                model = get_model(gguf_ctx.get(), nullptr, seed, stdev, {}, LLAMA_SPLIT_MODE_LAYER, nullptr, true);
             } catch (const std::exception & err) {
                 LOG(template_row.c_str(), llama_arch_name(arch), config_name, "", "", "", "", "\033[1;31mERROR\033[0m (model load)");
                 n_tests++;
@@ -2277,10 +2052,6 @@ int main(int argc, char ** argv) {
     float stdev = 0.1f;
     std::string out;
     const char * target_backend = nullptr;
-    bool hrx_devices = false;
-    bool mtp_cache_only = false;
-    bool qwen4exp_merged = false;
-    bool qwen35_merged = false;
     bool kv_shift = false;
 
     int verbosity = LOG_LEVEL_ERROR;
@@ -2308,14 +2079,6 @@ int main(int argc, char ** argv) {
                 usage(argv);
                 return 1;
             }
-        } else if (strcmp(argv[i], "--hrx-devices") == 0) {
-            hrx_devices = true;
-        } else if (strcmp(argv[i], "--mtp-cache-only") == 0) {
-            mtp_cache_only = true;
-        } else if (strcmp(argv[i], "--qwen4exp-merged") == 0) {
-            qwen4exp_merged = true;
-        } else if (strcmp(argv[i], "--qwen35-merged") == 0) {
-            qwen35_merged = true;
         } else if (strcmp(argv[i], "-s") == 0 || strcmp(argv[i], "--seed") == 0) {
             if (i + 1 < argc) {
                 seed = std::stoull(argv[++i]);
@@ -2384,19 +2147,6 @@ int main(int argc, char ** argv) {
     init_normal_pool(seed, stdev);
 
     try {
-        if (hrx_devices) {
-            ggml_backend_load_all();
-            return test_hrx_devices();
-        }
-        if (mtp_cache_only) {
-            return test_mtp_cache_only(seed, stdev);
-        }
-        if (qwen4exp_merged) {
-            return test_merged_weights(LLM_ARCH_QWEN4EXP, "qwen4exp", seed, stdev);
-        }
-        if (qwen35_merged) {
-            return test_merged_weights(LLM_ARCH_QWEN35, "qwen35", seed, stdev);
-        }
         if (!out.empty()) {
             return save_models(arch_filter, seed, stdev, verbosity, out);
         }

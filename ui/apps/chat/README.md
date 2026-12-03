@@ -68,7 +68,7 @@ npm ci
 npm run dev     # the app on http://localhost:5173, Storybook on http://localhost:6006
 ```
 
-The dev server forwards the API (`/v1`, `/props`, `/models`, `/tools`, `/slots`, `/cors-proxy`, `/dashboard`) to llama-server on `http://localhost:9931`, or to `VITE_PUBLIC_SERVER_ORIGIN` when it is set.
+The dev server forwards the API (`/v1`, `/props`, `/models`, `/tools`, `/slots`, `/cors-proxy`) to llama-server on `http://localhost:9931`, or to `VITE_PUBLIC_SERVER_ORIGIN` when it is set.
 
 | Command               | What it does                                                    |
 | --------------------- | --------------------------------------------------------------- |

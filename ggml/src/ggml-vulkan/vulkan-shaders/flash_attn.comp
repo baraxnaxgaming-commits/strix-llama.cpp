@@ -22,6 +22,7 @@
 
 #include "types.glsl"
 #include "dot_product_funcs.glsl"
+#define FA_KV_ROWS_SHMEM
 #include "flash_attn_base.glsl"
 #include "flash_attn_dequant.glsl"
 
@@ -32,6 +33,7 @@ const uint32_t rows_per_thread = Br / row_split;
 const uint32_t cols_per_iter = WorkGroupSize / D_split / row_split;
 const uint32_t cols_per_thread = Bc / cols_per_iter;
 const uint32_t num_subgroups = SubGroupSize == 0 ? 0 : WorkGroupSize / SubGroupSize;
+const uint32_t mask_iters = (Bc * Br + WorkGroupSize - 1) / WorkGroupSize;
 
 
 layout (binding = 0) readonly buffer Q {float data_q[];};
@@ -181,7 +183,11 @@ void main() {
     // FaBlockBytesK/V == 2 for f16, 16 for f32, ggml block byte size for quants.
     uint32_t k_offset = (ik2*p.nb12 + ik3*p.nb13) / FaBlockBytesK;
     uint32_t v_offset = (iv2*p.nb22 + iv3*p.nb23) / FaBlockBytesV;
-    uint32_t m_offset = (GQA_TOK > 1 ? 0u : gqa_iq1*m_row_len);
+<<<<<<< C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\U
+    uint32_t m_offset = (GQA_TOK > 1 ? 0u : gqa_iq1)*KV;
+=======
+    uint32_t m_offset = gqa_iq1*m_row_len;
+>>>>>>> C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\B
     if (p.nem2 != 1 || p.nem3 != 1) {
         m_offset += ((iq3 % p.nem3) * p.nem2 + (iq2 % p.nem2)) * p.nem1 * m_row_len;
         mo_offset += ((iq3 % p.nem3) * p.nem2 + (iq2 % p.nem2)) * CEIL_DIV(p.nem1, Br) * mo_stride;
@@ -203,9 +209,16 @@ void main() {
                 // skip this block
                 continue;
             }
+<<<<<<< C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\U
+            // Skip all-zero blocks unless a bias has to be staged
+            if (mask_opt_bits != MASK_OPT_ALL_ZERO || USE_BIAS) {
+                const bool mask_zero = USE_BIAS && mask_opt_bits == MASK_OPT_ALL_ZERO;
+                bool nem1_bounds_check = !(p.gqa_ratio > 1) && (p.nem1 % Br) != 0;
+=======
             // Only load if the block is not all zeros
             if (mask_opt_bits != MASK_OPT_ALL_ZERO) {
                 bool nem1_bounds_check = !(gqa_ratio > 1) && (p.nem1 % Br) != 0;
+>>>>>>> C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\B
 
                 float max_mask = NEG_FLT_MAX_OVER_2;
 
@@ -219,14 +232,14 @@ void main() {
                     [[unroll]] for (uint32_t it = 0; it < mask_iters; ++it) {
                         const uint32_t c = (it * WorkGroupSize + tid) % Bc;
                         const uint32_t r = (it * WorkGroupSize + tid) / Bc;
-                        uint32_t kcol, bq, bh;
-                        const bool kv_active = fa_kv_index(j * Bc + c, kcol);
-                        mact[it] = it * WorkGroupSize + tid < Bc * Br && kv_active && (!nem1_bounds_check || i * Br + r < p.nem1);
+                        uint32_t mcol, bq, bh;
+                        const bool m_active = fa_mask_index(j * Bc + c, mcol);
+                        mact[it] = it * WorkGroupSize + tid < Bc * Br && m_active && (!nem1_bounds_check || i * Br + r < p.nem1);
                         bact[it] = fa_bias_row(r, bq, bh) && mact[it];
                         const uint32_t m_row = GQA_TOK > 1 ? min(row_tok(r), p.nem1 - 1) * KV : (i * Br + r) * m_stride;
-                        mv[it] = FLOAT_TYPE(data_m[mact[it] && !mask_zero ? m_offset + m_row + kcol : 0]);
+                        mv[it] = FLOAT_TYPE(data_m[mact[it] && !mask_zero ? m_offset + m_row + mcol : 0]);
                         bin_base[it] = (bq * p.neq2 + bh) * BiasBins;
-                        bin[it] = data_bias_idx[bact[it] ? bq * p.KV + kcol : 0];
+                        bin[it] = data_bias_idx[bact[it] ? bq * p.KV + mcol : 0];
                     }
                     [[unroll]] for (uint32_t it = 0; it < mask_iters; ++it) {
                         const float t = data_bias_table[bact[it] ? bin_base[it] + uint32_t(bin[it]) : 0];
@@ -241,13 +254,12 @@ void main() {
                     uint32_t c = (idx + tid) % Bc;
                     uint32_t r = (idx + tid) / Bc;
                     if (idx + tid < Bc * Br) {
-                        uint32_t kcol;
-                        bool kv_active = fa_kv_index(j * Bc + c, kcol);
-                        if (kv_active && (!nem1_bounds_check || i * Br + r < p.nem1)) {
+                        uint32_t mcol;
+                        if (fa_mask_index(j * Bc + c, mcol) && (!nem1_bounds_check || i * Br + r < p.nem1)) {
                             const uint32_t m_row = GQA_TOK > 1 ? min(row_tok(r), p.nem1 - 1) * KV : (i * Br + r) * m_stride;
-                            FLOAT_TYPE m = USE_BIAS ? mb[idx / WorkGroupSize] : FLOAT_TYPE(data_m[m_offset + m_row + kcol]);
-                            masksh[c * masksh_stride + r] = m;
+                            FLOAT_TYPE m = USE_BIAS ? mb[idx / WorkGroupSize] : FLOAT_TYPE(data_m[m_offset + m_row + mcol]);
                             max_mask = max(max_mask, float(m));
+                            masksh[c * masksh_stride + r] = m;
                         } else {
 #if defined(FLOAT16)
                             masksh[c * masksh_stride + r] = USE_SPARSE ? FLOAT_TYPE(NEG_FLT16_MAX) : FLOAT_TYPE(0);
@@ -272,6 +284,8 @@ void main() {
                 }
             }
         }
+
+        fa_kv_rows_load(j);
 
         ACC_TYPE Sf[rows_per_thread][cols_per_thread];
         [[unroll]] for (uint32_t r = 0; r < rows_per_thread; ++r) {
@@ -339,7 +353,7 @@ void main() {
                 [[unroll]] for (uint32_t c = 0; c < cols_per_thread; ++c) {
                     uint32_t kcol;
                     bool kv_active = fa_kv_index(j * Bc + c * cols_per_iter + col_tid, kcol);
-                    if (!kv_active) {
+                    if (!USE_KV_ROWS && !kv_active) {
                         continue;
                     }
 
@@ -354,6 +368,7 @@ void main() {
                     } else {
                         K_Tf = FLOAT_TYPEV4(data_kv4[k_offset / 4 + kcol * k_stride / 4 + d * D_split + d_tid]);
                     }
+                    K_Tf = kv_active ? K_Tf : FLOAT_TYPEV4(0);
                     [[unroll]] for (uint32_t r = 0; r < rows_per_thread; ++r) {
                         Sf[r][c] = dot_product(Q_cache[r], K_Tf, Sf[r][c]);
                     }
@@ -363,7 +378,7 @@ void main() {
             [[unroll]] for (uint32_t c = 0; c < cols_per_thread; ++c) {
                 uint32_t kcol;
                 bool kv_active = fa_kv_index(j * Bc + c * cols_per_iter + col_tid, kcol);
-                if (!kv_active) {
+                if (!USE_KV_ROWS && !kv_active) {
                     continue;
                 }
 
@@ -379,6 +394,7 @@ void main() {
                     } else {
                         K_Tf = FLOAT_TYPEV4(data_kv4[k_offset / 4 + kcol * k_stride / 4 + d * D_split + d_tid]);
                     }
+                    K_Tf = kv_active ? K_Tf : FLOAT_TYPEV4(0);
                     [[unroll]] for (uint32_t r = 0; r < rows_per_thread; ++r) {
                         Sf[r][c] = dot_product(Qf[tile_row(r) * qf_stride + d * D_split + d_tid], K_Tf, Sf[r][c]);
                     }
@@ -393,7 +409,8 @@ void main() {
 
         [[unroll]] for (uint32_t c = 0; c < cols_per_thread; ++c) {
             uint32_t kcol;
-            if (!fa_kv_index(j * Bc + c * cols_per_iter + col_tid, kcol)) {
+            const bool kv_active = fa_kv_index(j * Bc + c * cols_per_iter + col_tid, kcol);
+            if (!USE_KV_ROWS && !kv_active) {
                 continue;
             }
 
@@ -448,6 +465,8 @@ void main() {
                     }
                 }
 
+                k_dm = kv_active ? k_dm : ACC_TYPEV2(0);
+
                 [[unroll]] for (uint32_t r = 0; r < rows_per_thread; ++r) {
                     const uint qib = tile_row(r) * qf_stride + (d_tid * (HSK_per_thread / 4) + d_block) / 8;
                     const uint qiqs = (d_tid * (HSK_per_thread / 4) + d_block) % 8;
@@ -457,10 +476,14 @@ void main() {
                         acc += dotPacked4x8EXT(Qf[qib].qs[qiqs + d], k_quants[d]);
                     }
 
+<<<<<<< C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\U
+                    // acc can be far above the fp16 range: scale it in fp32 before it is narrowed to ACC_TYPE
+=======
                     // scale in fp32 before narrowing: acc is an int32 sum of dotPacked4x8EXT
                     // results, bounded by d_per_step*4*127*127 with q8_0 on both sides, which
                     // overflows f16 when ACC_TYPE is f16 (GGML_PREC_DEFAULT). Identical
                     // arithmetic when ACC_TYPE is float.
+>>>>>>> C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\B
                     Sf[r][c] += ACC_TYPE(float(acc) * float(Qf[qib].ds.x) * float(k_dm.x));
                     if ((d_tid * (HSK_per_thread / 4) + d_block) % 8 == 0) {
                         Sf[r][c] += k_dot_correction(qib, k_dm);
@@ -487,7 +510,7 @@ void main() {
             }
         }
 
-        if (MASK_ENABLE && mask_opt_bits != MASK_OPT_ALL_ZERO) {
+        if (MASK_ENABLE && (mask_opt_bits != MASK_OPT_ALL_ZERO || USE_BIAS)) {
             [[unroll]] for (uint32_t c = 0; c < cols_per_thread; ++c) {
                 [[unroll]] for (uint32_t r = 0; r < rows_per_thread; ++r) {
                     FLOAT_TYPE mvf = masksh[(c * cols_per_iter + col_tid) * masksh_stride + tile_row(r)];
@@ -552,14 +575,14 @@ void main() {
         [[unroll]] for (uint32_t c = 0; c < cols_per_thread; ++c) {
             uint32_t vcol;
             bool kv_active = fa_kv_index(j * Bc + c * cols_per_iter + col_tid, vcol);
-            if (!kv_active) {
+            if (!USE_KV_ROWS && !kv_active) {
                 continue;
             }
 
             FLOAT_TYPE Pf[rows_per_thread];
             bool dead[rows_per_thread];
             [[unroll]] for (uint32_t r = 0; r < rows_per_thread; ++r) {
-                Pf[r] = FLOAT_TYPE(exp(float(Sf[r][c]) - Mf[r]));
+                Pf[r] = kv_active ? FLOAT_TYPE(exp(float(Sf[r][c]) - Mf[r])) : FLOAT_TYPE(0);
                 Lf[r] += Pf[r];
                 // masked keys add nothing, even where their V is not finite (0 * NaN)
                 dead[r] = NAN_SAFE_V && MASK_ENABLE && mask_opt_bits != MASK_OPT_ALL_ZERO &&
@@ -578,6 +601,7 @@ void main() {
                 } else {
                     Vf = FLOAT_TYPEV4(data_vv4[v_offset / 4 + vcol * v_stride / 4 + d * D_split + d_tid]);
                 }
+                Vf = kv_active ? Vf : FLOAT_TYPEV4(0);
                 [[unroll]] for (uint32_t r = 0; r < rows_per_thread; ++r) {
                     if (!dead[r]) {
                         Of[r][d] += FLOAT_TYPEV4(Pf[r] * Vf);
@@ -707,8 +731,13 @@ void main() {
 
     // If there is split_k, then the split_k resolve shader does the final
     // division by L. Store the intermediate O value and per-row m and L values.
+<<<<<<< C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\U
+    if (p.k_num > 1) {
+        if (p.gqa_ratio > 1 && GQA_TOK == 1) {
+=======
     if (partial_output || split_k_num > 1) {
-        if (gqa_ratio > 1 && GQA_TOK == 1) {
+        if (gqa_ratio > 1) {
+>>>>>>> C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\B
             // note: O and Q have swapped coord 1,2.
             uint32_t o_offset = HSV * p.ne1 * (split_k_index + output_k_num * (gqa_iq1 + p.ne2 * iq3)) / 4;
 
@@ -736,18 +765,30 @@ void main() {
                 const uint head = GQA_TOK > 1 ? row_head(row) : iq2;
                 const bool row_ok = GQA_TOK > 1 ? row_valid(row) : global_row < N;
 
+<<<<<<< C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\U
                 if (row_ok) {
+                    uint32_t o_offset = HSV * p.ne1 * (split_k_index + p.k_num * (global_row + p.ne2 * iq3)) / 4;
+=======
+                if (global_row < N) {
                     uint32_t o_offset = HSV * p.ne1 * (split_k_index + output_k_num * (global_row + p.ne2 * iq3)) / 4;
+>>>>>>> C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\B
 
                     [[unroll]] for (uint32_t d = 0; d < HSV_per_thread / 4; ++d) {
                         data_ov4[o_offset + head * HSV/4 + d * D_split + d_tid] = D_TYPEV4(Of[r][d]);
                     }
                 }
 
+<<<<<<< C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\U
                 if (row_ok && d_tid == 0 && col_tid == 0) {
-                    uint32_t lm_offset = HSV * p.ne1 * output_k_num * p.ne2 * p.ne3 + p.ne1 * 2 * (split_k_index + output_k_num * (global_row + p.ne2 * iq3));
+                    uint32_t lm_offset = HSV * p.ne1 * p.k_num * p.ne2 * p.ne3 + p.ne1 * 2 * (split_k_index + p.k_num * (global_row + p.ne2 * iq3));
                     data_o[lm_offset + head] = D_TYPE(Lf[r]);
                     data_o[lm_offset + p.ne1 + head] = D_TYPE(Mf[r]);
+=======
+                if (global_row < N && d_tid == 0 && col_tid == 0) {
+                    uint32_t lm_offset = HSV * p.ne1 * output_k_num * p.ne2 * p.ne3 + p.ne1 * 2 * (split_k_index + output_k_num * (global_row + p.ne2 * iq3));
+                    data_o[lm_offset + iq2] = D_TYPE(Lf[r]);
+                    data_o[lm_offset + p.ne1 + iq2] = D_TYPE(Mf[r]);
+>>>>>>> C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\B
                 }
             }
         }
@@ -791,7 +832,11 @@ void main() {
 
     uint32_t o_offset = ((GQA_TOK > 1 ? 0u : gqa_iq1)*p.ne1*HSV + iq3*p.ne2*p.ne1*HSV) / 4;
 
-    if (gqa_ratio > 1 && GQA_TOK == 1) {
+<<<<<<< C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\U
+    if (p.gqa_ratio > 1 && GQA_TOK == 1) {
+=======
+    if (gqa_ratio > 1) {
+>>>>>>> C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\B
         [[unroll]] for (uint32_t r = 0; r < rows_per_thread; ++r) {
             const uint row = tile_row(r);
             if (row < N) {

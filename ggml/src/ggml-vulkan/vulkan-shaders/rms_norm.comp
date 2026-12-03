@@ -170,7 +170,11 @@ void rms_norm(uint num_iters) {
                             value *= FLOAT_TYPE(data_e[0]);
                         }
 #endif
+<<<<<<< C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\U
+                        data_d[d_offset + col] = FLOAT_TO_D(value);
+=======
                         data_d[d_offset + col] = STORE_D(value);
+>>>>>>> C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\B
                     }
                 } else {
                     [[unroll]] for (uint col = tid, idx = 0; idx < num_iters; col += BLOCK_SIZE, ++idx) {
@@ -184,7 +188,11 @@ void rms_norm(uint num_iters) {
                             value *= FLOAT_TYPE(data_e[0]);
                         }
 #endif
+<<<<<<< C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\U
+                        data_d[d_offset + col] = FLOAT_TO_D(value);
+=======
                         data_d[d_offset + col] = STORE_D(value);
+>>>>>>> C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\B
                     }
                 }
             } else {
@@ -192,7 +200,11 @@ void rms_norm(uint num_iters) {
                     if (col >= ncols) {
                         continue;
                     }
+<<<<<<< C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\U
+                    data_d[d_offset + col] = FLOAT_TO_D(scale * FLOAT_TYPE(A_TO_FLOAT(data_a[a_offset + col])));
+=======
                     data_d[d_offset + col] = STORE_D(scale * FLOAT_TYPE(data_a[a_offset + col]));
+>>>>>>> C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\B
                 }
             }
 #endif

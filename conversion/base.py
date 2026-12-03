@@ -1094,6 +1094,7 @@ class ModelBase:
             gguf.MODEL_ARCH.QWEN35,
             gguf.MODEL_ARCH.QWEN35MOE,
             gguf.MODEL_ARCH.QWEN3NEXT,
+            gguf.MODEL_ARCH.LFM3,
         }
         if self.model_arch not in _HADAMARD_ARCHS:
             raise ValueError(
@@ -1108,6 +1109,7 @@ class ModelBase:
             r"|ffn_gate_exps|ffn_up_exps|ffn_down_exps|ffn_gate_up_exps"
             r"|ffn_gate_shexp|ffn_up_shexp|ffn_down_shexp"
             r"|ssm_out"
+            r"|shortconv\.in_proj|shortconv\.out_proj"
             r")\.weight"
         )
         weight_names: list[str] = []
@@ -1530,7 +1532,7 @@ class ModelBase:
         return is_ple if self.ple_only else not is_ple
 
     def _has_fp8_source_scale(self, name: str) -> bool:
-        scale_names = (name + "_scale", name + "_scale_inv", name.removesuffix("weight") + "qscale_weight")
+        scale_names = (name + "_scale", name + "_scale_inv", name.removesuffix("weight") + "qscale_weight", name.removesuffix(".weight") + ".scale")
         return any(scale_name in self.model_tensors for scale_name in scale_names)
 
     def prepare_tensors(self):

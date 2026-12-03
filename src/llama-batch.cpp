@@ -12,6 +12,7 @@
 #include <algorithm>
 #include <sstream>
 
+<<<<<<< C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\U
 std::vector<llama_ubatch_span> llama_ubatch_get_spans(const llama_ubatch & ubatch) {
     std::vector<llama_ubatch_span> res;
     if (ubatch.span == nullptr) {
@@ -31,8 +32,7 @@ std::vector<llama_ubatch_span> llama_ubatch_get_spans(const llama_ubatch & ubatc
     }
 
     return res;
-}
-
+=======
 void llama_resident_nextn::export_rows(ggml_backend_t backend, ggml_tensor * src, size_t offset) {
     GGML_ASSERT(src->type == GGML_TYPE_F32 && ggml_is_contiguous(src));
     GGML_ASSERT(offset == n_exported && ggml_nbytes(src) % tensor->nb[1] == 0);
@@ -68,6 +68,7 @@ llama_resident_nextn::~llama_resident_nextn() {
     }
     ggml_backend_event_free(done);
     ggml_backend_event_free(ready);
+>>>>>>> C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\B
 }
 
 llama_batch_allocr::llama_batch_allocr(uint32_t n_pos_per_embd, bool allow_mixed) : n_pos_per_embd(n_pos_per_embd), allow_mixed(allow_mixed) {
@@ -454,7 +455,6 @@ bool llama_batch_allocr::init(
             /*.span         =*/ span.empty() ? nullptr : span.data(),
             /*.span_type    =*/ span_type.empty() ? nullptr : span_type.data(),
             /*.attn_scope   =*/ attn_scope.empty() ? nullptr : attn_scope.data(),
-            /*.decision_order =*/ decision_order.empty() ? nullptr : decision_order.data(),
             /*.data         =*/ {},
         };
 
@@ -683,7 +683,6 @@ llama_ubatch llama_batch_allocr::ubatch_reserve(uint32_t n_seq_tokens, uint32_t 
         /*.span         =*/ nullptr,
         /*.span_type    =*/ nullptr,
         /*.attn_scope   =*/ nullptr,
-        /*.decision_order =*/ nullptr,
         /*.data         =*/ std::move(udata),
     };
 
@@ -1004,7 +1003,6 @@ void llama_batch_allocr::clear() {
     n_spans = 0;
     span_type   .clear();
     attn_scope  .clear();
-    decision_order.clear();
 
     for (auto & cur : seq_pos) {
         cur.clear();
@@ -1069,7 +1067,6 @@ llama_ubatch llama_batch_allocr::ubatch_add(const std::vector<int32_t> & idxs, u
     udata->span      .resize(span.empty() ? 0 : n_tokens);
     udata->span_type .resize(span.empty() ? 0 : n_tokens);
     udata->attn_scope.resize(attn_scope.empty() ? 0 : n_tokens);
-    udata->decision_order.resize(decision_order.empty() ? 0 : n_tokens);
 
     udata->batch_idxs = idxs;
     udata->seq_id_data.reserve(n_tokens);
@@ -1163,7 +1160,6 @@ llama_ubatch llama_batch_allocr::ubatch_add(const std::vector<int32_t> & idxs, u
         /*.span         =*/ udata->span.empty() ? nullptr : udata->span.data(),
         /*.span_type    =*/ udata->span_type.empty() ? nullptr : udata->span_type.data(),
         /*.attn_scope   =*/ udata->attn_scope.empty() ? nullptr : udata->attn_scope.data(),
-        /*.decision_order =*/ udata->decision_order.empty() ? nullptr : udata->decision_order.data(),
         /*.data         =*/ std::move(udata),
         /*.resident     =*/ resident,
         /*.resident_offset =*/ resident ? (size_t) idxs[0] : 0,
@@ -1386,8 +1382,11 @@ void llama_batch_ext::clear() {
     tokens.clear();
     embd  .clear();
     state .clear();
+<<<<<<< C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\U
     span_types.clear();
+=======
     resident.reset();
+>>>>>>> C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\B
     n_embd = 0;
 }
 
@@ -1565,14 +1564,6 @@ bool llama_batch_ext::set_output(int32_t idx, bool output_last) {
     return true;
 }
 
-bool llama_batch_ext::set_decision_order(int32_t idx, int32_t order) {
-    if (idx < 0 || idx >= (int32_t) tokens.size()) {
-        return false;
-    }
-    tokens[idx].decision_order = order;
-    return true;
-}
-
 bool llama_batch_ext::set_span(int32_t idx, int32_t span) {
     if (idx < 0 || idx >= (int32_t) tokens.size() || span < 0) {
         return false;
@@ -1682,10 +1673,6 @@ bool llama_batch_ext_set_pool_span(llama_batch_ext * batch, int32_t idx, int32_t
 
 bool llama_batch_ext_set_pool_span_type(llama_batch_ext * batch, int32_t span, llama_pool_span_type type) {
     return batch->set_span_type(span, type);
-}
-
-bool llama_batch_ext_set_decision_order(llama_batch_ext * batch, int32_t idx, llama_decision_order order) {
-    return batch->set_decision_order(idx, order);
 }
 
 bool llama_batch_ext_set_attn_scope(llama_batch_ext * batch, int32_t idx, int32_t scope) {

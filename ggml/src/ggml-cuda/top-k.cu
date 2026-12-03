@@ -191,6 +191,14 @@ static __global__ void top_k_radix_gather(
         int ncols,
         int k,
         int blocks_per_row) {
+<<<<<<< C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\U
+    constexpr int NBINS     = 1 << RADIX_BITS;
+    constexpr int warp_size = ggml_cuda_get_physical_warp_size();
+    constexpr int nwarps    = BLOCK_SIZE / warp_size;
+    __shared__ int warp_ties[nwarps];
+
+=======
+>>>>>>> C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\B
     const int row = blockIdx.x / blocks_per_row;
     const int row_block = blockIdx.x % blocks_per_row;
     const int tid = threadIdx.x;
@@ -229,6 +237,14 @@ static __device__ void top_k_gather_equal(
     __shared__ int warp_counts[32];
     int count = 0;
 
+<<<<<<< C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\U
+        const ggml_cuda_thread_mask_t ties = ggml_cuda_ballot(is_tie);
+        const int tie_pos = pos + ggml_cuda_popc(ties & (((ggml_cuda_thread_mask_t) 1 << lane) - 1));
+        if (is_tie && tie_pos < pos_end) {
+            row_dst[k - rank + tie_pos] = col;
+        }
+        pos += ggml_cuda_popc(ties);
+=======
     for (int base = 0; base < ncols && count < limit; base += BLOCK_SIZE) {
         const int col = base + tid;
         const bool equal = col < ncols && top_k_float_to_ordered(src[col]) == threshold;
@@ -250,6 +266,7 @@ static __device__ void top_k_gather_equal(
             dst[offset + pos] = col;
         }
         __syncthreads();
+>>>>>>> C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\B
     }
 }
 

@@ -99,6 +99,8 @@ struct buffer_view {
     }
 };
 
+void llama_clear_tensor_data(ggml_tensor * t, size_t offset, size_t size);
+
 // see docs/development/backend-scheduler.md
 static inline void llama_host_write(struct ggml_tensor * t) {
     GGML_ASSERT(ggml_backend_buffer_is_host(t->buffer));

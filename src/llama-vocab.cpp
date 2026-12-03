@@ -613,6 +613,8 @@ struct llm_tokenizer_bpe : llm_tokenizer {
     std::vector<std::string> regex_exprs;
     bool byte_encode = true; // GPT-2 byte encoding; false for SPM-style BPE (raw UTF-8)
 };
+};
+
 
 struct llm_tokenizer_bpe_session {
     llm_tokenizer_bpe_session(const llama_vocab & vocab, const llm_tokenizer_bpe & tokenizer) : vocab(vocab), tokenizer(tokenizer) {}
@@ -987,6 +989,8 @@ private:
     // currently unused
     // const llm_tokenizer_wpm * wpm_tokenizer;
 };
+};
+
 
 //
 // UGM tokenizer

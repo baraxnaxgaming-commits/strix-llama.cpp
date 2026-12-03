@@ -10,7 +10,7 @@
 set -euo pipefail
 export LC_ALL=C
 
-HERE=$(cd "$(dirname "$0")" && pwd)
+HERE=$(cd "$(dirname "$0")" && { p=$(pwd -W 2>/dev/null || pwd); case "$p" in /*) cygpath -w "$p" 2>/dev/null || echo "$p";; *) echo "$p";; esac; })
 cd "$(git rev-parse --show-toplevel)"
 # paths with spaces or non-ASCII characters come out as they are, not quoted
 git() { command git -c core.quotePath=false "$@"; }

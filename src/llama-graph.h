@@ -899,6 +899,7 @@ struct llama_vocab_subset {
 struct llm_graph_params {
     const llama_model * model = nullptr;
 
+    llama_hparams hparams;
     llama_cparams cparams;
 
     llama_ubatch ubatch; // note: intentionally make a copy
@@ -913,6 +914,10 @@ struct llm_graph_params {
     const llama_memory_context_i * mctx;
     const llama_cross            * cross;
     const llama_moe_cache        * moe_cache;
+
+    const llama_prec_policy * prec_policy = nullptr;
+
+    const llama_hadamard * hdmd = nullptr;
 
     const llama_exl3 * exl3 = nullptr;
 

@@ -246,11 +246,8 @@ if (GGML_OPENMP_FETCH)
         message(FATAL_ERROR "GGML_OPENMP_FETCH currently requires Clang on Windows")
     endif()
 
-<<<<<<< C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\U
     set(GGML_OPENMP_LLVM_VERSION "22.1.8")
     string(REGEX MATCH "^[0-9]+" GGML_OPENMP_LLVM_VERSION_MAJOR "${GGML_OPENMP_LLVM_VERSION}")
-=======
->>>>>>> C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\B
     string(REGEX MATCH "^[0-9]+" GGML_OPENMP_COMPILER_VERSION_MAJOR "${CMAKE_C_COMPILER_VERSION}")
     if (GGML_OPENMP_COMPILER_VERSION_MAJOR STREQUAL "22")
         set(GGML_OPENMP_LLVM_VERSION "22.1.3")
@@ -270,19 +267,11 @@ if (GGML_OPENMP_FETCH)
     if (GGML_OPENMP_SYSTEM_PROCESSOR MATCHES "^(amd64|x86_64)$")
         set(GGML_OPENMP_ARCH "x64")
         set(GGML_OPENMP_INSTALLER_SUFFIX "win64")
-<<<<<<< C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\U
-        set(GGML_OPENMP_INSTALLER_SHA256 "16e5709785fef73c854646241c4a92c5cd574318d1b33c63330dd7721903e55c")
-    elseif (GGML_OPENMP_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64)$")
-        set(GGML_OPENMP_ARCH "arm64")
-        set(GGML_OPENMP_INSTALLER_SUFFIX "woa64")
-        set(GGML_OPENMP_INSTALLER_SHA256 "76f44ef1ba6eeb5a65904e9500f042f588fade49952778ce48f0374daa934396")
-=======
         set(GGML_OPENMP_INSTALLER_SHA256 "${GGML_OPENMP_INSTALLER_SHA256_X64}")
     elseif (GGML_OPENMP_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64)$")
         set(GGML_OPENMP_ARCH "arm64")
         set(GGML_OPENMP_INSTALLER_SUFFIX "woa64")
         set(GGML_OPENMP_INSTALLER_SHA256 "${GGML_OPENMP_INSTALLER_SHA256_ARM64}")
->>>>>>> C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\B
     else()
         message(FATAL_ERROR "GGML_OPENMP_FETCH does not support ${CMAKE_SYSTEM_PROCESSOR}")
     endif()

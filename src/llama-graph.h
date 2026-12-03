@@ -1311,21 +1311,15 @@ struct llm_graph_context {
                       int   il,
                      bool   reshape = true) const;
 
-    ggml_tensor * build_ffn(
-             ggml_tensor * cur,
-             ggml_tensor * up,
-             ggml_tensor * up_b,
-             ggml_tensor * up_s,
-             ggml_tensor * gate,
-             ggml_tensor * gate_b,
-             ggml_tensor * gate_s,
-             ggml_tensor * down,
-             ggml_tensor * down_b,
-             ggml_tensor * down_s,
-             ggml_tensor * act_scales,
-         llm_ffn_op_type   type_op,
-       llm_ffn_gate_type   type_gate,
-                     int   il) const;
+    ggml_tensor * build_ffn(ggml_tensor * cur,
+            ggml_tensor * up, ggml_tensor * up_b,
+            ggml_tensor * gate, ggml_tensor * gate_b,
+            ggml_tensor * down, ggml_tensor * down_b,
+            ggml_tensor * act_scales,
+            llm_ffn_op_type   type_op  = LLAMA_FFN_OP_SWIGLU_OAI,
+            llm_ffn_gate_type type_gate = LLAMA_FFN_GATE_SILU,
+            int   il = -1,
+            ggml_tensor * up_s = nullptr, ggml_tensor * gate_s = nullptr, ggml_tensor * down_s = nullptr) const;
 
     // build MoE FFN without bias tensors
     ggml_tensor * build_moe_ffn(

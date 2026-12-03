@@ -31,6 +31,8 @@ std::vector<llama_ubatch_span> llama_ubatch_get_spans(const llama_ubatch & ubatc
     }
 
     return res;
+}
+
 void llama_resident_nextn::export_rows(ggml_backend_t backend, ggml_tensor * src, size_t offset) {
     GGML_ASSERT(src->type == GGML_TYPE_F32 && ggml_is_contiguous(src));
     GGML_ASSERT(offset == n_exported && ggml_nbytes(src) % tensor->nb[1] == 0);

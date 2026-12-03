@@ -496,11 +496,14 @@ ggml_tensor * llama_model_qwen35moe::graph::build_layer_ffn(ggml_tensor * cur, c
     if (model.layers[il].ffn_up_shexp != nullptr) {
         ggml_tensor * ffn_shexp =
             build_ffn(cur,
-                model.layers[il].ffn_up_shexp, NULL, model.layers[il].ffn_up_shexp_s,
-                model.layers[il].ffn_gate_shexp, NULL, model.layers[il].ffn_gate_shexp_s,
-                model.layers[il].ffn_down_shexp, NULL, model.layers[il].ffn_down_shexp_s,
-                NULL,
-                LLM_FFN_SILU, LLM_FFN_PAR, il);
+            model.layers[il].ffn_up_shexp, NULL,
+            model.layers[il].ffn_gate_shexp, NULL,
+            model.layers[il].ffn_down_shexp, NULL,
+            NULL,
+            LLM_FFN_SILU,
+            LLM_FFN_PAR,
+            il,
+            model.layers[il].ffn_up_shexp_s, model.layers[il].ffn_gate_shexp_s, model.layers[il].ffn_down_shexp_s);
         cb(ffn_shexp, "ffn_shexp", il);
 
         // Apply shared expert gating as in the reference implementation
@@ -667,11 +670,14 @@ llama_model_qwen35moe::graph_mtp::graph_mtp(const llm_graph_params & params)
     if (layer.ffn_up_shexp != nullptr) {
         ggml_tensor * ffn_shexp =
             build_ffn(cur,
-                layer.ffn_up_shexp,   nullptr, layer.ffn_up_shexp_s,
-                layer.ffn_gate_shexp, nullptr, layer.ffn_gate_shexp_s,
-                layer.ffn_down_shexp, nullptr, layer.ffn_down_shexp_s,
-                nullptr,
-                LLM_FFN_SILU, LLM_FFN_PAR, il);
+            layer.ffn_up_shexp, nullptr,
+            layer.ffn_gate_shexp, nullptr,
+            layer.ffn_down_shexp, nullptr,
+            nullptr,
+            LLM_FFN_SILU,
+            LLM_FFN_PAR,
+            il,
+            layer.ffn_up_shexp_s, layer.ffn_gate_shexp_s, layer.ffn_down_shexp_s);
         cb(ffn_shexp, "mtp_ffn_shexp", il);
 
         ggml_tensor * shared_gate = build_lora_mm(layer.ffn_gate_inp_shexp, cur);

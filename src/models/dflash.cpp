@@ -510,11 +510,14 @@ ggml_tensor * llama_model_dflash::graph_base::build_layers(ggml_tensor * inp_tok
         }
 
         cur = build_ffn(cur,
-                layer.ffn_up,   NULL, layer.ffn_up_s,
-                layer.ffn_gate, NULL, layer.ffn_gate_s,
-                layer.ffn_down, NULL, layer.ffn_down_s,
-                NULL,
-                hparams.llm_ffn_op, LLM_FFN_PAR, il);
+            layer.ffn_up, NULL,
+            layer.ffn_gate, NULL,
+            layer.ffn_down, NULL,
+            NULL,
+            hparams.llm_ffn_op,
+            LLM_FFN_PAR,
+            il,
+            layer.ffn_up_s, layer.ffn_gate_s, layer.ffn_down_s);
         cb(cur, "ffn_out", il);
 
         if (ffn_dynamic) {

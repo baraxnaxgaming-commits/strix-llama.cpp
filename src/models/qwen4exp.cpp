@@ -2294,11 +2294,14 @@ ggml_tensor * llama_model_qwen4exp::graph::build_layer_ffn(ggml_tensor * cur, co
         ggml_tensor * ffn_shexp = shexp_act ?
             build_lora_mm(model.layers[il].ffn_down_shexp, shexp_act, model.layers[il].ffn_down_shexp_s) :
             build_ffn(cur,
-                model.layers[il].ffn_up_shexp, NULL, model.layers[il].ffn_up_shexp_s,
-                model.layers[il].ffn_gate_shexp, NULL, model.layers[il].ffn_gate_shexp_s,
-                model.layers[il].ffn_down_shexp, NULL, model.layers[il].ffn_down_shexp_s,
-                NULL,
-                LLM_FFN_SILU, LLM_FFN_PAR, il);
+            model.layers[il].ffn_up_shexp, NULL,
+            model.layers[il].ffn_gate_shexp, NULL,
+            model.layers[il].ffn_down_shexp, NULL,
+            NULL,
+            LLM_FFN_SILU,
+            LLM_FFN_PAR,
+            il,
+            model.layers[il].ffn_up_shexp_s, model.layers[il].ffn_gate_shexp_s, model.layers[il].ffn_down_shexp_s);
         cb(ffn_shexp, "ffn_shexp", il);
 
         // shared expert has its own sigmoided gate (ffn_gate_inp_shexp, one value per token)

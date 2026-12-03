@@ -1384,6 +1384,8 @@ void llama_context::output_embd_spans(const llama_ubatch & ubatch, ggml_tensor *
         out.resize(n_row);
         ggml_backend_tensor_get_async(backend_embd, t_embd_span, out.data(), s*n_row*sizeof(float), n_row*sizeof(float));
     }
+}
+
 bool llama_context::nextn_resident_enable(llama_context & draft) {
     const char * resident = getenv("LLAMA_MTP_RESIDENT");
     if (resident && strcmp(resident, "0") == 0) {

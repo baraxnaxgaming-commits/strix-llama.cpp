@@ -334,10 +334,14 @@ llama_model_metis16::graph::graph(const llm_graph_params & params) :
                         n_exp, n_used, LLM_FFN_SILU, false, 0.0f, LLAMA_EXPERT_GATING_FUNC_TYPE_SOFTMAX_WEIGHT, il_p,
                         logits, layer.ffn_gate_up_exps, nullptr, nullptr, nullptr, selected);
                 ggml_tensor * shexp = build_ffn(latent,
-                        layer.ffn_up_shexp,   NULL, NULL,
-                        layer.ffn_gate_shexp, NULL, NULL,
-                        layer.ffn_down_shexp, NULL, NULL,
-                        NULL, LLM_FFN_SILU, LLM_FFN_PAR, il_p);
+            layer.ffn_up_shexp, NULL,
+            layer.ffn_gate_shexp, NULL,
+            layer.ffn_down_shexp, NULL,
+            NULL,
+            LLM_FFN_SILU,
+            LLM_FFN_PAR,
+            il_p,
+            NULL, NULL, NULL);
                 cur = ggml_mul_mat(ctx0, layer.ffn_latent_up, ggml_add(ctx0, moe_out, shexp));
                 cb(cur, "ffn_out", il);
 

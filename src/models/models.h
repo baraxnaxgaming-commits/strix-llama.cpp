@@ -1909,7 +1909,6 @@ struct llama_model_metis16 : public llama_model_base {
     void post_arch_tensors(llama_model_loader & ml) override;
     uint32_t graph_nodes_per_tensor() const override { return 32; }
     uint32_t graph_nodes_per_ubatch() const override { return hparams.dsv4_hc_mult > 0 ? 40u : 0u; }
-    uint32_t graph_nodes_per_ubatch() const override { return 40; }
 
     uint32_t n_pass       = 1;
     uint32_t n_stream     = 1;

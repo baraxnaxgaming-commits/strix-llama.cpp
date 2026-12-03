@@ -2441,6 +2441,22 @@ ggml_tensor * llm_graph_context::build_ffn(
     return cur;
 }
 
+ggml_tensor * llm_graph_context::build_ffn(
+         ggml_tensor * cur,
+         ggml_tensor * up,
+         ggml_tensor * up_b,
+         ggml_tensor * gate,
+         ggml_tensor * gate_b,
+         ggml_tensor * down,
+         ggml_tensor * down_b,
+         ggml_tensor * act_scales,
+     llm_ffn_op_type   type_op,
+   llm_ffn_gate_type   type_gate,
+                 int   il) const {
+    return build_ffn(cur, up, up_b, nullptr, gate, gate_b, nullptr, down, down_b, nullptr,
+                     act_scales, type_op, type_gate, il);
+}
+
 ggml_tensor * llm_graph_context::build_moe_ffn(
          ggml_tensor * cur,
          ggml_tensor * gate_inp,

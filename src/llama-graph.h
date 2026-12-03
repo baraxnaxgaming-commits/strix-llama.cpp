@@ -1324,6 +1324,21 @@ struct llm_graph_context {
        llm_ffn_gate_type   type_gate,
                      int   il) const;
 
+    // Upstream 11-argument form (no swizzled-scale slots): delegates to the fork's
+    // 14-argument build_ffn with null up_s/gate_s/down_s.
+    ggml_tensor * build_ffn(
+             ggml_tensor * cur,
+             ggml_tensor * up,
+             ggml_tensor * up_b,
+             ggml_tensor * gate,
+             ggml_tensor * gate_b,
+             ggml_tensor * down,
+             ggml_tensor * down_b,
+             ggml_tensor * act_scales,
+         llm_ffn_op_type   type_op,
+       llm_ffn_gate_type   type_gate,
+                     int   il) const;
+
     // build MoE FFN without bias tensors
     ggml_tensor * build_moe_ffn(
              ggml_tensor * cur,

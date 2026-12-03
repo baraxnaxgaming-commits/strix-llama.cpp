@@ -33,7 +33,7 @@ The project differentiates between 3 levels of contributors:
 Contributions from anyone who owns the hardware are welcome, and so are bug reports and benchmark numbers from people
 who do not want to write code. A `llama-bench` run on a configuration nobody here has tested is a real contribution.
 
-# AI Usage Policy
+# AI Usage
 
 > [!IMPORTANT]
 >
@@ -73,6 +73,8 @@ discovering it later is not.
 - For anything large, or anything that introduces a new pattern or subsystem, open an issue first. Small, measured,
   device-specific changes can go straight to a PR.
 - Check whether upstream has already fixed it. Carrying a patch we do not need is a permanent merge cost.
+- Bug-fix PRs must include a reproducible issue and usually a regression test that fails before the change
+- Prefer simple and small PRs when possible
 
 ### Preparing your PR
 

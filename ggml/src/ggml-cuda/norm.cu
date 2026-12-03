@@ -1024,6 +1024,23 @@ static __global__ void l2_clip_f32(
                 tmp += xi * xi;
             }
 
+            tmp = block_reduce<block_reduce_method::SUM, block_size>(tmp, s_sum);
+
+            const float l2 = rsqrtf(fmaxf(tmp, eps * eps));
+            const float fc = has_f ? f[sample*f_stride_sample + channel*f_stride_channel] : 1.0f;
+
+            for (int col = tid; col < ncols; col += block_size) {
+                const float xi = has_w ? xc[col]*wc[col] : xc[col];
+                const float yi = scale*(l2*xi) + bias;
+                dstc[col] = has_f ? yi*fc : yi;
+            }
+
+            if constexpr (block_size > WARP_SIZE) {
+                __syncthreads();
+            }
+        }
+    }
+}
 
 template <bool has_w, bool has_f>
 static void l2_clip_f32_cuda(
@@ -1043,7 +1060,7 @@ static void l2_clip_f32_cuda(
                 stride_row, stride_channel, stride_sample, w_stride_row, w_stride_channel, w_stride_sample,
                 f_stride_channel, f_stride_sample, eps, scale, bias);
     }
-
+}
 
 void ggml_cuda_op_l2_clip(ggml_backend_cuda_context & ctx, const ggml_tensor * x, const ggml_tensor * w, const ggml_tensor * l2_norm,
         const ggml_tensor * scale, const ggml_tensor * f, ggml_tensor * dst) {
@@ -1088,3 +1105,4 @@ void ggml_cuda_op_l2_clip(ggml_backend_cuda_context & ctx, const ggml_tensor * x
     } else {
         l2_clip_f32_cuda<false, false>(x_d, w_d, f_d, d_d, ne00, ne01, ne02, ne03, s01, s02, s03, ws1, ws2, ws3, fs2, fs3, eps, s, b, stream);
     }
+}

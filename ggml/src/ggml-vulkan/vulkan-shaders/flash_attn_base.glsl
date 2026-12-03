@@ -19,6 +19,10 @@ layout (constant_id = 13) const uint32_t FaTypeV = 0;
 // sizeof(decode buffer): quants -> ggml block size; F32 -> 16 (decodeBufF32 vec4).
 layout (constant_id = 14) const uint32_t FaBlockBytesK = 2;
 layout (constant_id = 15) const uint32_t FaBlockBytesV = 2;
+// Indexed bias: table->ne[0], 0 = no bias
+layout (constant_id = 16) const uint32_t BiasBins = 0;
+// GQA path: query tokens per row tile; 1 = one token per tile
+layout (constant_id = 17) const uint32_t GQA_TOK = 1;
 
 const bool USE_MASK_OPT    = (Flags & 1) != 0;
 const bool MASK_ENABLE     = (Flags & 2) != 0;
@@ -38,6 +42,9 @@ const bool NAN_SAFE_V       = (Flags & 64) != 0;
 // coopmat1 P x V B-operand fragment is one contiguous 32-byte run per lane instead of 16 kv-strided halves.
 // coopmat1 only, f16 V, aligned, no shmem staging and no NAN_SAFE_V (both stage V rows from the row-major layout).
 const bool V_TRANSPOSED     = (Flags & 128) != 0;
+
+// Indexed bias: table->ne[0] > 0 (see BiasBins).
+const bool USE_BIAS         = BiasBins != 0;
 // Use -FLT_MAX/2 rather than -inf to reduce the possibility of NaNs, e.g. when computing Mold-M.
 #define NEG_FLT_MAX_OVER_2 uintBitsToFloat(0xFEFFFFFF)
 // Lowest finite f16, mask value for inactive sparse KV slots
@@ -102,6 +109,11 @@ layout (binding = 6) readonly buffer MO {uint32_t data_mask_opt[];};
 layout (binding = 7) readonly buffer KVB {uint32_t data_kv_dyn[];};
 
 layout (binding = 7) readonly buffer SP {int32_t data_sparse[];};
+
+// Indexed bias (table + per-query/kv bin index). The fork rejects indexed bias for Vulkan FA in
+// supports_op, so the host always binds q_buf here and BiasBins stays 0; kept for upstream parity.
+layout (binding = 8) readonly buffer BT {float data_bias_table[];};
+layout (binding = 9) readonly buffer BI {int32_t data_bias_idx[];};
 
 #define MASK_OPT_ALL_NEG_INF 1
 // a mask value at or below this (f16 -inf, or the lowest finite f16 some mask writers use for it) hides the key
@@ -263,6 +275,17 @@ void init_indices()
     }
 }
 
+// GQA_TOK > 1: tile row r holds token gqa_iq1 * GQA_TOK + r / gqa_ratio and head iq2 + r % gqa_ratio
+uint32_t row_tok(const in uint32_t r) {
+    return gqa_iq1 * GQA_TOK + r / p.gqa_ratio;
+}
+uint32_t row_head(const in uint32_t r) {
+    return iq2 + r % p.gqa_ratio;
+}
+bool row_valid(const in uint32_t r) {
+    return r < N && row_tok(r) < p.ne2;
+}
+
 // Resolve a linear KV slot to a real column; false for inactive (sparse padding/-1, or dense OOB).
 bool fa_kv_index(uint lin, out uint kv_col) {
     if (USE_SPARSE) {
@@ -276,6 +299,24 @@ bool fa_kv_index(uint lin, out uint kv_col) {
     }
     kv_col = lin;
     return !KV_bounds_check || lin < KV;
+}
+
+// Flattened query and Q head of tile row r. With GQA collapse rows are heads, with GQA_TOK > 1 they are
+// GQA_TOK tokens x gqa_ratio heads (row_tok / row_head). False for padding rows.
+bool fa_bias_row(const in uint32_t r, out uint32_t query, out uint32_t head) {
+    if (p.gqa_ratio > 1) {
+        query = iq3 * p.nem1 + (GQA_TOK > 1 ? row_tok(r) : gqa_iq1);
+        head  = GQA_TOK > 1 ? row_head(r) : iq2 + r;
+        return GQA_TOK > 1 ? row_valid(r) : r < N;
+    }
+    query = iq3 * p.nem1 + i * Br + r;
+    head  = iq2;
+    return i * Br + r < N;
+}
+
+float fa_bias(const in uint32_t query, const in uint32_t head, const in uint32_t kv_col) {
+    const uint32_t bin = uint32_t(data_bias_idx[query * p.KV + kv_col]);
+    return data_bias_table[(query * p.neq2 + head) * BiasBins + bin];
 }
 
 // Bias applied to softmax to stay in fp16 range.

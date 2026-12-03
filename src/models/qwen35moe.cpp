@@ -366,26 +366,18 @@ ggml_tensor * llama_model_qwen35moe::graph::build_layer_attn_linear(
     ggml_tensor * qkv_mixed = qkvz.first;
     ggml_tensor * z         = qkvz.second;
 
-<<<<<<< HEAD
     ggml_tensor * beta  = build_lora_mm(model.layers[il].ssm_beta,  cur, model.layers[il].ssm_beta_s);
     ggml_tensor * alpha = build_lora_mm(model.layers[il].ssm_alpha, cur, model.layers[il].ssm_alpha_s);
 
     ggml_build_forward_expand(gf, beta);
     ggml_build_forward_expand(gf, alpha);
 
-=======
-    ggml_tensor * beta = build_lora_mm(model.layers[il].ssm_beta, cur);
->>>>>>> a386950136a817a6e0368446922a48431920103c
     beta = ggml_reshape_4d(ctx0, beta, 1, num_v_heads, n_seq_tokens, n_seqs);
     cb(beta, "beta", il);
 
     beta = ggml_sigmoid(ctx0, beta);
     cb(beta, "beta_sigmoid", il);
 
-<<<<<<< HEAD
-=======
-    ggml_tensor * alpha = build_lora_mm(model.layers[il].ssm_alpha, cur);
->>>>>>> a386950136a817a6e0368446922a48431920103c
     alpha = ggml_reshape_3d(ctx0, alpha, num_v_heads, n_seq_tokens, n_seqs);
     cb(alpha, "alpha", il);
 
@@ -706,7 +698,6 @@ llama_model_qwen35moe::graph_mtp::graph_mtp(const llm_graph_params & params)
 
     ggml_tensor * head_w = layer.nextn.shared_head_head ? layer.nextn.shared_head_head : model.output;
     GGML_ASSERT(head_w && "QWEN35MOE MTP: missing LM head (nextn.shared_head_head or model.output)");
-<<<<<<< HEAD
     if (mtp_draft != nullptr && head_w == model.output && n_outputs == 1) {
         // this context drafts over a row subset of the LM head: scatter its logits into a full-vocab row of -inf
         GGML_ASSERT(mtp_draft->n_keep == cparams.mtp_draft_vocab);
@@ -719,9 +710,6 @@ llama_model_qwen35moe::graph_mtp::graph_mtp(const llm_graph_params & params)
     } else {
         cur = build_lora_mm(head_w, cur, head_s);
     }
-=======
-    cur = build_lora_mm(head_w, cur);
->>>>>>> a386950136a817a6e0368446922a48431920103c
     cb(cur, "result_output", -1);
 
     res->t_logits = cur;

@@ -1454,8 +1454,6 @@ struct llm_graph_context {
                   float   kq_scale,
                     int   il) const;
 
-    ll
-
     // upstream form (no swizzled-scale slots)
     ggml_tensor * build_attn(
             llm_graph_input_attn_no_cache * inp,
@@ -1468,7 +1466,9 @@ struct llm_graph_context {
             ggml_tensor * sinks,
             ggml_tensor * v_mla,
             float kq_scale,
-            int il) const;m_graph_input_attn_kv * build_attn_inp_kv() const;
+            int il) const;
+
+    llm_graph_input_attn_kv * build_attn_inp_kv() const;
 
     ggml_tensor * build_attn(
             llm_graph_input_attn_kv * inp,
@@ -1484,8 +1484,6 @@ struct llm_graph_context {
                   float   kq_scale,
                     int   il) const;
 
-    ll
-
     // upstream form (no swizzled-scale slots)
     ggml_tensor * build_attn(
             llm_graph_input_attn_kv * inp,
@@ -1498,7 +1496,9 @@ struct llm_graph_context {
             ggml_tensor * sinks,
             ggml_tensor * v_mla,
             float kq_scale,
-            int il) const;m_graph_input_attn_k  * build_attn_inp_k() const;
+            int il) const;
+
+    llm_graph_input_attn_k  * build_attn_inp_k() const;
 
     ggml_tensor * build_attn(
             llm_graph_input_attn_k * inp,
@@ -1514,8 +1514,6 @@ struct llm_graph_context {
                   float   kq_scale,
                     int   il) const;
 
-    ll
-
     // upstream form (no swizzled-scale slots)
     ggml_tensor * build_attn(
             llm_graph_input_attn_k * inp,
@@ -1528,7 +1526,9 @@ struct llm_graph_context {
             ggml_tensor * sinks,
             ggml_tensor * v_mla,
             float kq_scale,
-            int il) const;m_graph_input_attn_k_dsa * build_attn_inp_k_dsa() const;
+            int il) const;
+
+    llm_graph_input_attn_k_dsa * build_attn_inp_k_dsa() const;
 
     llm_graph_input_attn_k_dsa_iswa * build_attn_inp_k_dsa_iswa() const;
 
@@ -1549,8 +1549,6 @@ struct llm_graph_context {
                   float   kq_scale,
                     int   il) const;
 
-    //
-
     // upstream form (no swizzled-scale slots)
     ggml_tensor * build_attn(
             llm_graph_input_attn_k_dsa * inp,
@@ -1564,7 +1562,9 @@ struct llm_graph_context {
             ggml_tensor * v_mla,
             ggml_tensor * top_k,
             float kq_scale,
-            int il) const; ggml_top_k_mask with top_k viewed in the row layout of kq_mask, see ggml.h
+            int il) const;
+
+    // ggml_top_k_mask with top_k viewed in the row layout of kq_mask, see ggml.h
     ggml_tensor * build_fused_top_k_mask(
             ggml_tensor * kq_mask, // [n_kv, n_tokens/n_stream, 1, n_stream]
             ggml_tensor * top_k,   // [n_top, n_tokens]
@@ -1595,8 +1595,6 @@ struct llm_graph_context {
                   float   kq_scale,
                     int   il) const;
 
-    ll
-
     // upstream form (no swizzled-scale slots)
     ggml_tensor * build_attn(
             llm_graph_input_attn_kv_iswa * inp,
@@ -1609,7 +1607,9 @@ struct llm_graph_context {
             ggml_tensor * sinks,
             ggml_tensor * v_mla,
             float kq_scale,
-            int il) const;m_graph_input_attn_k_iswa * build_attn_inp_k_iswa() const;
+            int il) const;
+
+    llm_graph_input_attn_k_iswa * build_attn_inp_k_iswa() const;
 
     // note: if k_cur is not provided, it will not be stored in the memory
     // note: the K cache is used as V (MLA-style attention)
@@ -1627,8 +1627,6 @@ struct llm_graph_context {
                   float   kq_scale,
                     int   il) const;
 
-    ll
-
     // upstream form (no swizzled-scale slots)
     ggml_tensor * build_attn(
             llm_graph_input_attn_k_iswa * inp,
@@ -1641,7 +1639,9 @@ struct llm_graph_context {
             ggml_tensor * sinks,
             ggml_tensor * v_mla,
             float kq_scale,
-            int il) const;m_graph_input_attn_cross * build_attn_inp_cross() const;
+            int il) const;
+
+    llm_graph_input_attn_cross * build_attn_inp_cross() const;
 
     ggml_tensor * build_attn(
             llm_graph_input_attn_cross * inp,
@@ -1657,8 +1657,6 @@ struct llm_graph_context {
                   float   kq_scale,
                     int   il) const;
 
-    //
-
     // upstream form (no swizzled-scale slots)
     ggml_tensor * build_attn(
             llm_graph_input_attn_cross * inp,
@@ -1672,6 +1670,8 @@ struct llm_graph_context {
             ggml_tensor * v_mla,
             float kq_scale,
             int il) const;
+
+    //
     // recurrent
     //
 
@@ -1751,8 +1751,6 @@ struct llm_graph_context {
                   float   kq_scale,
                     int   il) const;
 
-    //
-
     // upstream form (no swizzled-scale slots)
     ggml_tensor * build_attn(
             llm_graph_input_mem_hybrid_iswa_rel * inp,
@@ -1765,6 +1763,8 @@ struct llm_graph_context {
             ggml_tensor * sinks,
             float kq_scale,
             int il) const;
+
+    //
     // pooling
     //
 

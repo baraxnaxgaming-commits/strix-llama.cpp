@@ -43,6 +43,8 @@ struct string {
     bool equals(const string & other) const;
     std::optional<char> byte_at(size_t index) const;
     void hash_update(hasher & hash) const noexcept;
+    // bits set in ALL parts, 0 if there is no part
+    uint32_t common_mark() const;
     bool all_parts_are_input() const;
     bool is_uppercase() const;
     bool is_lowercase() const;

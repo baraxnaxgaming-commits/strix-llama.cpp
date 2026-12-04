@@ -121,6 +121,17 @@ bool string::all_parts_are_input() const {
     return true;
 }
 
+uint32_t string::common_mark() const {
+    if (parts.empty()) {
+        return 0;
+    }
+    uint32_t mark = UINT32_MAX;
+    for (const auto & part : parts) {
+        mark &= part.mark;
+    }
+    return mark;
+}
+
 bool string::is_uppercase() const {
     for (const auto & part : parts) {
         if (!part.is_uppercase()) {

@@ -114,6 +114,16 @@ const char * common_chat_role_to_string(common_chat_role role) {
     return "";
 }
 
+void common_chat_foreach_tool(const common_json & tools, const common_chat_tool_choice & tool_choice,
+                              const std::function<void(size_t, const common_json &)> & fn) {
+    for (size_t i = 0; i < tools.size(); i++) {
+        const auto & tool = tools[i];
+        if (tool_choice.allows(tool.at("function").at("name").get<std::string>())) {
+            fn(i, tool);
+        }
+    }
+}
+
 void common_chat_msg_delimiters::tokenize(const llama_vocab * vocab) {
     for (auto & d : delimiters) {
         d.tokens = common_tokenize(vocab, d.delimiter, false, true);

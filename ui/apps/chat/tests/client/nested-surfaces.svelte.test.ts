@@ -2,16 +2,10 @@
 // group inset in the sidebar and a row in the group. This holds the rule app.css states for
 // them, on what the browser actually renders: a row's corners are concentric with its
 // group's, so its radius is the group's less the padding between their edges.
-
 import '../../src/app.css';
 import SidebarNavigationActions from '#lib/components/app/navigation/SidebarNavigation/SidebarNavigationActions.svelte';
 import SidebarNavigationFooter from '#lib/components/app/navigation/SidebarNavigation/SidebarNavigationFooter.svelte';
-import {
-	SETTINGS_KEYS,
-	SIDEBAR_ACTIONS_ITEMS,
-	SIDEBAR_FOOTER_ITEMS
-} from '#lib/constants/index.ts';
-import { settingsStore } from '#lib/stores/index.ts';
+import { SIDEBAR_ACTIONS_ITEMS, SIDEBAR_FOOTER_ITEMS } from '#lib/constants/index.ts';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
@@ -37,10 +31,6 @@ describe('nested surfaces', () => {
 	// the footer is a desktop's and a tablet's: a phone lists its items with the sidebar's actions
 	beforeEach(async () => {
 		await page.viewport(1280, 900);
-
-		// Models and MCP wait behind their settings: show them, so every footer row is measured
-		settingsStore.updateConfig(SETTINGS_KEYS.SHOW_MODELS_MANAGER, true);
-		settingsStore.updateConfig(SETTINGS_KEYS.ENABLE_MCP, true);
 	});
 
 	it('round the footer group from its tokens', async () => {

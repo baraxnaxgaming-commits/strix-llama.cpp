@@ -894,12 +894,9 @@ layout(constant_id = 17) const uint MMID_B_FULL = 0;
 #ifdef D16
     const bool is_aligned = p.stride_d % 8 == 0;  // 16-byte rows of float16_t
 #else
-<<<<<<< C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\U
-=======
     const bool is_aligned = p.stride_d % 4 == 0;  // Assumption: D_TYPE == float
 #endif
 
->>>>>>> C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\B
     [[unroll]] for (uint cm_row = 0; cm_row < cms_per_row; cm_row++) {
         [[unroll]] for (uint cm_col = 0; cm_col < cms_per_col; cm_col++) {
             coopmat<D_TYPE, gl_ScopeSubgroup, TM, TN, gl_MatrixUseAccumulator> cm_dtype = coopmat<D_TYPE, gl_ScopeSubgroup, TM, TN, gl_MatrixUseAccumulator>(sums[cm_col * cms_per_row + cm_row]);

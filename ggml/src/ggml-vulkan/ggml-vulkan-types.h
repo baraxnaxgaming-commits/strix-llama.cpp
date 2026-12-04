@@ -1703,13 +1703,10 @@ struct vk_fa_tuning_params {
     uint32_t row_split;
     bool shmem_staging;
     bool disable_subgroups;
-<<<<<<< C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\U
     bool q_in_regs;
     bool flip;
     bool flip_direct;
     bool kv_rows;
-=======
->>>>>>> C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\B
     uint32_t limit_occupancy_shmem;
 
     void print() const {

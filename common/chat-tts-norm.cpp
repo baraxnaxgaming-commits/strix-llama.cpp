@@ -816,7 +816,7 @@ static value tts_norm_builtin_scan(const func_args & args) {
     args.ensure_val<value_string>(args.get_pos(0));
     const string text_val = args.get_pos(0)->as_string();
     const std::string text = text_val.str();
-    const bool is_input = text_val.all_parts_are_input();
+    const uint32_t mark = text_val.common_mark();
 
     const auto rule_srcs = tts_norm_rules_from_value(args.get_pos(1));
     std::vector<common_tts_norm_pattern> patterns;
@@ -830,7 +830,7 @@ static value tts_norm_builtin_scan(const func_args & args) {
     }
 
     auto mk_str = [&](size_t start, size_t end) -> value {
-        return mk_val<value_string>(string(text.substr(start, end - start), is_input));
+        return mk_val<value_string>(string(text.substr(start, end - start), mark));
     };
 
     auto out = mk_val<value_array>();
@@ -855,7 +855,7 @@ static value tts_norm_builtin_sub(const func_args & args) {
     const string text_val = args.get_pos(0)->as_string();
     const common_tts_norm_pattern pattern(args.get_pos(1)->as_string().str());
     const std::string res = common_tts_norm_sub(text_val.str(), pattern, args.get_pos(2)->as_string().str());
-    return mk_val<value_string>(string(res, text_val.all_parts_are_input()));
+    return mk_val<value_string>(string(res, text_val.common_mark()));
 }
 
 bool common_tts_dict_find(const common_tts_dict & dict, const std::string & key, std::string & value) {
@@ -871,7 +871,7 @@ bool common_tts_dict_find(const common_tts_dict & dict, const std::string & key,
     return true;
 }
 
-void common_chat_tts_norm_add_builtins(context & ctx, std::shared_ptr<const common_tts_dicts> dicts, common_tts_g2p g2p) {
+void common_chat_tts_norm_add_builtins(context & ctx, std::shared_ptr<const common_tts_dicts> dicts) {
     ctx.set_val("tts_norm_scan", mk_val<value_func>("tts_norm_scan", tts_norm_builtin_scan));
     ctx.set_val("tts_norm_sub",  mk_val<value_func>("tts_norm_sub",  tts_norm_builtin_sub));
     ctx.set_val("tts_dict",      mk_val<value_func>("tts_dict", [dicts](const func_args & args) -> value {
@@ -887,16 +887,6 @@ void common_chat_tts_norm_add_builtins(context & ctx, std::shared_ptr<const comm
             return mk_val<value_none>();
         }
         return value_from_json(common_json::parse(doc), false);
-    }));
-    // none when the caller gives no letter-to-sound model, or the model has no pronunciation
-    ctx.set_val("tts_g2p",       mk_val<value_func>("tts_g2p", [g2p](const func_args & args) -> value {
-        args.ensure_count(1, 1);
-        args.ensure_vals<value_string>();
-        const std::string out = g2p ? g2p(args.get_pos(0)->as_string().str()) : std::string();
-        if (out.empty()) {
-            return mk_val<value_none>();
-        }
-        return mk_val<value_string>(out);
     }));
 }
 

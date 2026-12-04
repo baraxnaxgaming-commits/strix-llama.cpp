@@ -540,6 +540,7 @@ static void rms_norm_f32_dispatch(
             RMS_NORM_LAUNCH(256, 1, false);
         }
         return;
+    }
     if (vec) {
         if (n4 <= 32) {
             RMS_NORM_LAUNCH(32,   1, true);

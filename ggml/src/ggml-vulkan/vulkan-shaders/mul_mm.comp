@@ -182,7 +182,6 @@ layout (push_constant) uniform parameter
     uint ne12;
     uint broadcast2;
     uint broadcast3;
-<<<<<<< C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\U
     uint padded_N;
     uint k_units_per_tile;
     uint work_units_per_group;
@@ -195,14 +194,11 @@ layout (push_constant) uniform parameter
     uint broadcast3_mp;
     uint div_Ls0;
     uint div_Ls1;
-=======
 #ifdef QSA_EPI
-    uint padded_N;
     uint qsa_has_bias;
     uint qsa_stride_bias;
     uint qsa_batch_stride_bias;
 #endif
->>>>>>> C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\B
 #endif
 } p;
 

@@ -31,26 +31,26 @@ void main() {
         const uint offset = (p.ne00 / 2) * p.nb00;
         const uint idx = src_idx_a;
 
-<<<<<<< C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\U
-        data_d[dst_idx] = FLOAT_TO_D(op(A_TO_FLOAT(data_a[idx]), A_TO_FLOAT(data_a[idx + offset])));
-=======
+#ifdef D_F16
         data_d[dst_idx] = STORE_D(op(float(data_a[idx]), float(data_a[idx + offset])));
->>>>>>> C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\B
+#else
+        data_d[dst_idx] = FLOAT_TO_D(op(A_TO_FLOAT(data_a[idx]), A_TO_FLOAT(data_a[idx + offset])));
+#endif
     } else if (p.mode == 1) {
         // Swapped
         const uint offset = (p.ne00 / 2) * p.nb00;
         const uint idx = src_idx_a;
 
-<<<<<<< C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\U
-        data_d[dst_idx] = FLOAT_TO_D(op(A_TO_FLOAT(data_a[idx + offset]), A_TO_FLOAT(data_a[idx])));
-    } else {
-        // Split
-        data_d[dst_idx] = FLOAT_TO_D(op(A_TO_FLOAT(data_a[src_idx_a]), A_TO_FLOAT(data_b[src_idx_b])));
-=======
+#ifdef D_F16
         data_d[dst_idx] = STORE_D(op(float(data_a[idx + offset]), float(data_a[idx])));
     } else {
         // Split
         data_d[dst_idx] = STORE_D(op(float(data_a[src_idx_a]), float(data_b[src_idx_b])));
->>>>>>> C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\B
+#else
+        data_d[dst_idx] = FLOAT_TO_D(op(A_TO_FLOAT(data_a[idx + offset]), A_TO_FLOAT(data_a[idx])));
+    } else {
+        // Split
+        data_d[dst_idx] = FLOAT_TO_D(op(A_TO_FLOAT(data_a[src_idx_a]), A_TO_FLOAT(data_b[src_idx_b])));
+#endif
     }
 }

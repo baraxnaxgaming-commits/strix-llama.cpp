@@ -1,5 +1,6 @@
 #include "quantize.cuh"
 #include "unary.cuh"
+#include "convert.cuh"
 #include <cstdint>
 
 // 4 consecutive values of x as float4, x + 4*i is aligned to 4 values
@@ -998,6 +999,17 @@ static __global__ void quantize_mmq_few_nvfp4(
     GGML_UNUSED_VARS(x_ptr, vy_ptr, y_scale_ptr, ne00, s01, s02, s03, ne1, ne2);
     NO_DEVICE_CODE;
 #endif // defined(BLACKWELL_MMA_AVAILABLE)
+}
+
+// calls launch with x as const float * or const nv_bfloat16 *, the src1 types that the quantize kernels read
+template <typename F>
+static void quantize_launch_typed(const void * x, const ggml_type type_src1, const F & launch) {
+    if (type_src1 == GGML_TYPE_BF16) {
+        launch((const nv_bfloat16 *) x);
+    } else {
+        GGML_ASSERT(type_src1 == GGML_TYPE_F32);
+        launch((const float *) x);
+    }
 }
 
 void quantize_mmq_few_nvfp4_cuda(

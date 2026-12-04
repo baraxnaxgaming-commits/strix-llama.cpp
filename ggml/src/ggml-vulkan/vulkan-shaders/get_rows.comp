@@ -46,7 +46,7 @@ void main() {
     while (gid_z < p.ne11 * p.ne12) {
         uint gid_y = gl_GlobalInvocationID.y;
         while (gid_y < p.ne10) {
-<<<<<<< C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\U
+#ifdef DATA_A_F8_E4M3
             const uint i10 = gid_y;
             const uint i11 = gid_z / p.ne12;
             const uint i12 = gid_z % p.ne12;
@@ -56,21 +56,11 @@ void main() {
             const uint a_offset = get_aoffset() + i01*p.nb01 + i11*p.nb02 + i12*p.nb03;
             const uint d_offset = get_doffset() + i10*p.nb21 + i11*p.nb22 + i12*p.nb23;
 
-#if defined(DATA_A_BF16)
-            TEMP_TYPE v = TEMP_TYPE(bf16_to_fp32(data_a[a_offset + i00]));
-#elif defined(DATA_A_F8_E4M3)
             TEMP_TYPE v = TEMP_TYPE(e4m3_to_fp32(data_a[a_offset + i00]));
-#else
-            TEMP_TYPE v = TEMP_TYPE(data_a[a_offset + i00]);
-#endif
-#ifndef OPTIMIZATION_ERROR_WORKAROUND
             data_d[d_offset + i00] = D_TYPE(v);
 #else
-            data_d[d_offset + i00] = D_TYPE(v);
-#endif
-=======
             copy_elem(i00, gid_y, gid_z);
->>>>>>> C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\B
+#endif
             gid_y += gl_WorkGroupSize.y * gl_NumWorkGroups.y;
         }
         gid_z += gl_WorkGroupSize.z * gl_NumWorkGroups.z;

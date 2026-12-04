@@ -48,6 +48,7 @@
 #include "ggml-cuda/rope.cuh"
 #include "ggml-cuda/roll.cuh"
 #include "ggml-cuda/scale.cuh"
+#include "ggml-cuda/topk-moe.cuh"
 #include "ggml-cuda/sleep.cuh"
 #include "ggml-cuda/softmax.cuh"
 #include "ggml-cuda/ssm-conv.cuh"
@@ -3061,7 +3062,7 @@ static __global__ void mul_mat_scale_dense(float * dst, const float * scale,
         size_t snb0, size_t snb1, size_t snb2, size_t snb3) {
     const int64_t i = (int64_t) blockIdx.x * blockDim.x + threadIdx.x;
     if (i >= ne0*ne1*ne2*ne3) {
-        return false;
+        return;
     }
     const int64_t i0 = i % ne0;
     const int64_t i1 = (i / ne0) % ne1;
@@ -3077,14 +3078,14 @@ static __global__ void mul_mat_scale_id(float * dst, const float * scale, const 
         size_t channel_stride, size_t expert_stride) {
     const int64_t i = (int64_t) blockIdx.x * blockDim.x + threadIdx.x;
     if (i >= ne0*ne1*ne2) {
-        return false;
+        return;
     }
     const int64_t i0 = i % ne0;
     const int64_t i1 = (i / ne0) % ne1;
     const int64_t i2 = i / (ne0*ne1);
     const int64_t expert = ids[i1*ids_s0 + i2*ids_s1];
     if (expert < 0) {
-        return false;
+        return;
     }
     dst[i] *= *(const float *) ((const char *) scale + i0*channel_stride + expert*expert_stride);
 }
@@ -3893,11 +3894,17 @@ static void ggml_cuda_graph_launch_chunk(ggml_backend_cuda_context * cuda_ctx, g
 }
 #endif // USE_CUDA_GRAPH
 
-static void ggml_cuda_graph_evaluate_and_capture(ggml_backend_cuda_context * cuda_ctx, ggml_cgraph * cgraph, const bool use_cuda_graph, const bool cuda_graph_update_required, const void * graph_key) {
-    bool graph_evaluated_or_captured = false;
+static bool ggml_cuda_should_fuse_rope_set_rows(const ggml_tensor * rope,
+                                                const ggml_tensor * view,
+                                                const ggml_tensor * set_rows) {
 
-    // flag used to determine whether it is an integrated_gpu
-    const bool integrated            = ggml_cuda_info().devices[cuda_ctx->device].integrated;
+    if (rope->op != GGML_OP_ROPE || view->op != GGML_OP_VIEW || set_rows->op != GGML_OP_SET_ROWS) {
+        return false;
+    }
+    // ne3 not tested
+    if (rope->src[0]->ne[3] != 1) {
+        return false;
+    }
 
     if (set_rows->type != GGML_TYPE_F32 && set_rows->type != GGML_TYPE_F16) {
         return false;

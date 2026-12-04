@@ -306,33 +306,20 @@ D_TYPE perElemOpNonGqaSplitKStore(const in uint32_t r, const in uint32_t c, cons
     const uint32_t head = GQA_TOK > 1 ? row_head(r) : iq2;
     if ((GQA_TOK > 1 ? row_valid(r) : global_row < N) && c < HSV) {
         uint32_t o_off = HSV * p.ne1
-<<<<<<< C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\U
-            * (split_k_index + p.k_num * (global_row + p.ne2 * iq3));
-        data_o[o_off + head * HSV + c] = D_TYPE(elem);
-=======
             * (split_k_index + output_k_num * (global_row + p.ne2 * iq3));
-        data_o[o_off + iq2 * HSV + c] = D_TYPE(elem);
->>>>>>> C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\B
+        data_o[o_off + head * HSV + c] = D_TYPE(elem);
     }
     return elem;
 }
 
 // Store L/M values for non-GQA or folded split_k.
 ACC_TYPE perElemOpNonGqaSplitKStoreCol0(const in uint32_t r, const in uint32_t c, const in ACC_TYPE elem, const in uint32_t lm_base, const in uint32_t iq2, const in uint32_t N) {
-<<<<<<< C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\U
     uint32_t global_row = GQA_TOK > 1 ? row_tok(r) : i * Br + r;
     const uint32_t head = GQA_TOK > 1 ? row_head(r) : iq2;
     if ((GQA_TOK > 1 ? row_valid(r) : global_row < N) && c == 0) {
-        uint32_t lm_off = HSV * p.ne1 * p.k_num * p.ne2 * p.ne3
-            + p.ne1 * 2 * (split_k_index + p.k_num * (global_row + p.ne2 * iq3));
-        data_o[lm_off + lm_base + head] = D_TYPE(elem);
-=======
-    uint32_t global_row = i * Br + r;
-    if (global_row < N && c == 0) {
         uint32_t lm_off = HSV * p.ne1 * output_k_num * p.ne2 * p.ne3
             + p.ne1 * 2 * (split_k_index + output_k_num * (global_row + p.ne2 * iq3));
-        data_o[lm_off + lm_base + iq2] = D_TYPE(elem);
->>>>>>> C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\B
+        data_o[lm_off + lm_base + head] = D_TYPE(elem);
     }
     return elem;
 }
@@ -416,11 +403,7 @@ void main() {
     // mo_offset will point to the tile starting at row i*Br and col 0
     uint32_t mo_offset = mo_stride * i;
 
-<<<<<<< C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\U
-    uint32_t m_offset = (GQA_TOK > 1 ? 0u : gqa_iq1)*KV * 2 /*sizeof(float16_t)*/;
-=======
-    uint32_t m_offset = gqa_iq1*m_row_len * 2 /*sizeof(float16_t)*/;
->>>>>>> C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\B
+    uint32_t m_offset = (GQA_TOK > 1 ? 0u : gqa_iq1)*m_row_len * 2 /*sizeof(float16_t)*/;
     if (p.nem2 != 1 || p.nem3 != 1) {
         m_offset += ((iq3 % p.nem3) * p.nem2 + (iq2 % p.nem2)) * p.nem1 * m_row_len * 2 /*sizeof(float16_t)*/;
         mo_offset += ((iq3 % p.nem3) * p.nem2 + (iq2 % p.nem2)) * CEIL_DIV(p.nem1, Br) * mo_stride;
@@ -619,11 +602,7 @@ void main() {
     if (partial_output || split_k_num > 1) {
         coopmat<D_TYPE, gl_ScopeWorkgroup, Br, HSV_pad, gl_MatrixUseAccumulator> O_D = coopmat<D_TYPE, gl_ScopeWorkgroup, Br, HSV_pad, gl_MatrixUseAccumulator>(O);
 
-<<<<<<< C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\U
-        if (p.gqa_ratio > 1 && GQA_TOK == 1) {
-=======
-        if (gqa_ratio > 1) {
->>>>>>> C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\B
+        if (gqa_ratio > 1 && GQA_TOK == 1) {
             // note: O and Q have swapped coord 1,2.
             uint32_t o_offset = HSV * p.ne1 * (split_k_index + output_k_num * (gqa_iq1 + p.ne2 * iq3));
             coopMatPerElementNV(O_D, O_D, perElemOpGqaStore, o_offset, iq2, N);

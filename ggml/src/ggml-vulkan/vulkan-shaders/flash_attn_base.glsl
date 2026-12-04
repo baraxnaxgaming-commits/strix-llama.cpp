@@ -30,7 +30,6 @@ const bool LOGIT_SOFTCAP   = (Flags & 4) != 0;
 const bool OLD_AMD_WINDOWS = (Flags & 8) != 0;
 // Sparse: gather binding-7 indices instead of scanning [0,KV); p.split_kv = n_kv_max.
 const bool USE_SPARSE      = (Flags & 16) != 0;
-<<<<<<< C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\U
 const bool Q_IN_REGS       = (Flags & 32) != 0;
 // coopmat1: subgroups own Q rows, O in coopmat accumulators. K/V staged in LDS, or loaded from global memory with FLIP_DIRECT.
 const bool FLIP            = (Flags & 64) != 0;
@@ -38,24 +37,27 @@ const bool FLIP_DIRECT     = (Flags & 128) != 0;
 const bool USE_BIAS        = BiasBins != 0;
 const bool USE_KV_ROWS     = (Flags & 512) != 0;
 const bool GATHER_KV       = USE_SPARSE || USE_KV_ROWS;
-=======
 // KV comes from a buffer instead of the push constant. Used by paths that compact K/V on the
 // GPU, where the row count is only known after a dedup pass and so cannot be pushed. The
 // workgroup counts derive from neq1/neq2/neq3 and never from KV, so no indirect dispatch is
 // needed: only this loop bound changes. Folds away for every other pipeline.
-const bool DYNAMIC_KV       = (Flags & 32) != 0;
+// Renumbered from the fork's bit 32: upstream owns 32/64/128 (q_in_regs/flip/flip_direct);
+// the resolved host sets FA_FLAG_DYNAMIC_KV=4096 / FA_FLAG_NAN_SAFE_V=8192.
+const bool DYNAMIC_KV       = (Flags & 4096) != 0;
 // Masked keys contribute nothing even where their V rows hold NaN/inf (P is 0, but 0 * NaN is not): set for
 // selected-key (sparse) attention, whose selections can name any cell. Costs occupancy in cm1 (V staging).
-const bool NAN_SAFE_V       = (Flags & 64) != 0;
+// Renumbered from the fork's bit 64; see FA_FLAG_NAN_SAFE_V in ggml-vulkan-types.h.
+const bool NAN_SAFE_V       = (Flags & 8192) != 0;
 // V is supplied transposed per head ([HSV][v_stride] with KV contiguous, from dequant_f16_transpose_vt), so a
 // coopmat1 P x V B-operand fragment is one contiguous 32-byte run per lane instead of 16 kv-strided halves.
 // coopmat1 only, f16 V, aligned, no shmem staging and no NAN_SAFE_V (both stage V rows from the row-major layout).
+// Bit 128 is shared with FLIP_DIRECT: FA_FLAG_V_TRANSPOSED=128 (ggml-vulkan-types.h); the host never sets
+// flip_direct and use_vt together (flip_direct is old-AMD-Windows only, V_TRANSPOSED requires RADV).
 const bool V_TRANSPOSED     = (Flags & 128) != 0;
 // Use -FLT_MAX/2 rather than -inf to reduce the possibility of NaNs, e.g. when computing Mold-M.
 #define NEG_FLT_MAX_OVER_2 uintBitsToFloat(0xFEFFFFFF)
 // Lowest finite f16, mask value for inactive sparse KV slots
 #define NEG_FLT16_MAX -65504.0
->>>>>>> C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\B
 
 // Round up head sizes to a multiple of 16, for coopmat1/coopmat2 paths
 const uint32_t HSK_pad = (HSK + 15) & ~15;
@@ -184,8 +186,8 @@ ACC_TYPE perElemOpGetSink(const in uint32_t r, const in uint32_t c, const in ACC
 
 uint32_t i, N, KV, split_k_index, Tr, start_j, end_j,
          gqa_iq1, iq2, iq3, rk2, rk3, rv2, rv3, ik2, ik3, iv2, iv3,
-<<<<<<< C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\U
-         q_stride, k_stride, v_stride, m_stride, kv_indices_base;
+         q_stride, k_stride, v_stride, m_stride, m_row_len, sparse_base, kv_indices_base, gqa_ratio, split_k_num, output_k_num;
+bool partial_output;
 
 #ifdef FA_KV_ROWS_SHMEM
 const uint32_t kv_rows_sh_size = !USE_KV_ROWS ? 4 : (Bc >= 128 ? Bc : 128);
@@ -193,10 +195,6 @@ shared uint32_t kv_rows_sh[kv_rows_sh_size];
 uint32_t kv_rows_sh_base = 0x80000000u;
 const uint32_t FA_KV_ROW_INVALID = 0xFFFFFFFFu;
 #endif
-=======
-         q_stride, k_stride, v_stride, m_stride, m_row_len, sparse_base, gqa_ratio, split_k_num, output_k_num;
-bool partial_output;
->>>>>>> C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\B
 
 void init_indices()
 {
@@ -281,13 +279,9 @@ void init_indices()
     // Sparse: the tile shares one mask row (gqa heads, or Br==1). split_k
     // partitions the n_kv_max blocks.
     if (USE_SPARSE) {
-<<<<<<< C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\U
-        uint32_t qrow = (p.gqa_ratio > 1) ? gqa_iq1 : (i * Br);
-        kv_indices_base = (((iq3 % p.nem3) * p.nem2 + (iq2 % p.nem2)) * p.nem1 + qrow) * p.split_kv;
-=======
         uint32_t qrow = (gqa_ratio > 1) ? gqa_iq1 : (i * Br);
+        kv_indices_base = (((iq3 % p.nem3) * p.nem2 + (iq2 % p.nem2)) * p.nem1 + qrow) * p.split_kv;
         sparse_base = (((iq3 % p.nem3) * p.nem2 + (iq2 % p.nem2)) * p.nem1 + qrow) * p.split_kv;
->>>>>>> C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\B
 
         uint32_t total_blocks = CEIL_DIV(p.split_kv, Bc);
         uint32_t per_blocks   = CEIL_DIV(total_blocks, split_k_num);

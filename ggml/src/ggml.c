@@ -1223,21 +1223,16 @@ static const char * GGML_OP_NAME[GGML_OP_COUNT] = {
 
     "GLU",
 
-<<<<<<< C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\U
     "SLEEP",
 
     "SIGMOID_BACK",
-};
 
-static_assert(GGML_OP_COUNT == 101, "GGML_OP_COUNT != 101");
-=======
     "EXL3_MUL_MAT",
     "EXL3_GET_ROWS",
     "EXL3_MUL_MAT_ID",
 };
 
-static_assert(GGML_OP_COUNT == 102, "GGML_OP_COUNT != 102");
->>>>>>> C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\B
+static_assert(GGML_OP_COUNT == 104, "GGML_OP_COUNT != 104");
 
 static const char * GGML_OP_SYMBOL[GGML_OP_COUNT] = {
     "none",
@@ -1349,21 +1344,16 @@ static const char * GGML_OP_SYMBOL[GGML_OP_COUNT] = {
 
     "glu(x)",
 
-<<<<<<< C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\U
     "sleep(x)",
 
     "sigmoid_back(x)",
-};
 
-static_assert(GGML_OP_COUNT == 101, "GGML_OP_COUNT != 101");
-=======
     "exl3(X)*y",
     "exl3_get_rows(x)",
     "exl3(X)[ids]*y",
 };
 
-static_assert(GGML_OP_COUNT == 102, "GGML_OP_COUNT != 102");
->>>>>>> C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\B
+static_assert(GGML_OP_COUNT == 104, "GGML_OP_COUNT != 104");
 
 static_assert(GGML_OP_POOL_COUNT == 2, "GGML_OP_POOL_COUNT != 2");
 
@@ -5763,9 +5753,6 @@ void ggml_flash_attn_ext_set_n_kv_max(
     ggml_set_op_params_i32(a, 4, n_kv_max);
 }
 
-<<<<<<< C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\U
-void ggml_flash_attn_ext_set_sinks(
-=======
 void ggml_flash_attn_ext_set_causal_prefix(
         struct ggml_tensor * a,
         bool                 causal_prefix) {
@@ -5780,9 +5767,7 @@ bool ggml_flash_attn_ext_get_causal_prefix(
 
     return ggml_get_op_params_i32(a, 5) != 0;
 }
-
-void ggml_flash_attn_ext_add_sinks(
->>>>>>> C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\B
+void ggml_flash_attn_ext_set_sinks(
         struct ggml_tensor * a,
         struct ggml_tensor * sinks) {
     if (!sinks) {
@@ -5797,7 +5782,6 @@ void ggml_flash_attn_ext_add_sinks(
     a->src[4] = sinks;
 }
 
-<<<<<<< C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\U
 // deprecated
 void ggml_flash_attn_ext_add_sinks(
         struct ggml_tensor * a,
@@ -5886,59 +5870,29 @@ void ggml_flash_attn_ext_add_indexed_bias(
     GGML_ASSERT(a->op == GGML_OP_FLASH_ATTN_EXT);
     GGML_ASSERT((bias == NULL) == (bias_idxs == NULL));
     ggml_flash_attn_ext_set_bias(a, bias, bias_idxs);
-=======
+
 void ggml_flash_attn_ext_add_top_k(
         struct ggml_tensor * a,
         struct ggml_tensor * top_k,
                  int64_t     n_kv_raw) {
     GGML_ASSERT(a->op == GGML_OP_FLASH_ATTN_EXT);
-    // src[5] is kv_rows (ggml_flash_attn_ext_rows): the selected-key list indexes the dense K/V view, so the two do not mix
-    GGML_ASSERT(a->src[5] == NULL);
-    GGML_ASSERT(a->src[6] == NULL);
+    // src[8]: selected-key list indexing the dense K/V view; param 4 = n_kv_raw
+    GGML_ASSERT(a->src[8] == NULL);
     GGML_ASSERT(top_k->type == GGML_TYPE_I32);
     GGML_ASSERT(top_k->ne[1] == a->src[0]->ne[1]);
     GGML_ASSERT(n_kv_raw >= 0 && n_kv_raw <= a->src[1]->ne[1]);
 
-    a->src[6] = top_k;
+    a->src[8] = top_k;
     ggml_set_op_params_i32(a, 4, (int32_t) n_kv_raw);
 }
 
-// src[6] holds the top_k list in this tree, so the indexed bias uses src[8] and src[9] and op param 6
-bool ggml_flash_attn_ext_has_indexed_bias(const struct ggml_tensor * a) {
-    GGML_ASSERT(a->op == GGML_OP_FLASH_ATTN_EXT);
-    return ggml_get_op_params_i32(a, 6) != 0;
-}
-
 struct ggml_tensor * ggml_flash_attn_ext_get_bias_table(const struct ggml_tensor * a) {
-    return ggml_flash_attn_ext_has_indexed_bias(a) ? a->src[8] : NULL;
+    return ggml_flash_attn_ext_has_bias(a) ? a->src[6] : NULL;
 }
 
 struct ggml_tensor * ggml_flash_attn_ext_get_bias_indices(const struct ggml_tensor * a) {
-    return ggml_flash_attn_ext_has_indexed_bias(a) ? a->src[9] : NULL;
+    return ggml_flash_attn_ext_bias_is_indexed(a) ? a->src[7] : NULL;
 }
-
-void ggml_flash_attn_ext_add_indexed_bias(
-        struct ggml_tensor * a,
-        struct ggml_tensor * table,
-        struct ggml_tensor * indices) {
-    GGML_ASSERT(a->op == GGML_OP_FLASH_ATTN_EXT);
-    GGML_ASSERT((table == NULL) == (indices == NULL));
-    a->src[8] = table;
-    a->src[9] = indices;
-    ggml_set_op_params_i32(a, 6, table != NULL);
-    if (!table) {
-        return;
-    }
-
-    const struct ggml_tensor * q = a->src[0];
-    const struct ggml_tensor * mask = a->src[3];
-    GGML_ASSERT(mask && mask->ne[0] == (a->src[5] ? a->src[5]->ne[0] : a->src[1]->ne[1]) && mask->ne[1] == q->ne[1]);
-    GGML_ASSERT(mask->ne[2] == 1 && mask->ne[3] == q->ne[3]);
-    GGML_ASSERT(table->type == GGML_TYPE_F32 && ggml_is_contiguous(table));
-    GGML_ASSERT(table->ne[1] == q->ne[2] && table->ne[0] > 0 && table->ne[2] == q->ne[1]*q->ne[3] && table->ne[3] == 1);
-    GGML_ASSERT(indices->type == GGML_TYPE_I32 && ggml_is_contiguous(indices) && ggml_is_matrix(indices));
-    GGML_ASSERT(indices->ne[0] == mask->ne[0] && indices->ne[1] == table->ne[2]);
->>>>>>> C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\B
 }
 
 // ggml_flash_attn_back

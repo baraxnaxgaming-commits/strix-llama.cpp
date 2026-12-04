@@ -19,7 +19,6 @@ static constexpr __device__ int ggml_cuda_fattn_vec_get_nthreads_device() {
 template<int D, int ncols, ggml_type type_K, ggml_type type_V, bool use_logit_softcap, bool bias_indexed, bool use_kv_rows> // D == head size
 __launch_bounds__(ggml_cuda_fattn_vec_get_nthreads_device(), 1)
 static __global__ void flash_attn_ext_vec(
-<<<<<<< C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\U
         const float2 * Q_ptr,
         const char   * K_ptr,
         const char   * V_ptr,
@@ -29,17 +28,6 @@ static __global__ void flash_attn_ext_vec(
         const int   * KV_rows_ptr,
         float       * dst_ptr,
         float2      * dst_meta_ptr,
-=======
-        const char * Q_ptr,
-        const char * K_ptr,
-        const char * V_ptr,
-        const char * mask_ptr,
-        const char * sinks_ptr,
-        const int  * KV_max_ptr,
-        GGML_FATTN_KV_ROWS_PARAM
-        float      * dst_ptr,
-        float2     * dst_meta_ptr,
->>>>>>> C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\B
         const float scale,
         const float max_bias,
         const float m0,
@@ -52,13 +40,8 @@ static __global__ void flash_attn_ext_vec(
                             const int32_t s11,  const int32_t s12,  const int64_t s13,
                             const int32_t s21,  const int32_t s22,  const int64_t s23,
                             const int32_t ne31, const int32_t ne32, const int32_t ne33,
-<<<<<<< C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\U
-                            const int32_t s31,  const int64_t s32,  const int64_t s33,
+                            const int32_t s31,  const GGML_FATTN_NB32_T s32,  const int64_t s33,
         const fattn_bias_indexed bias) {
-=======
-                            const int32_t nb31, const GGML_FATTN_NB32_T nb32, const int64_t nb33) {
-    GGML_FATTN_KV_ROWS_LOCAL
->>>>>>> C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\B
     ggml_cuda_pdl_lc();
 #ifdef FLASH_ATTN_AVAILABLE
     const float2 * GGML_CUDA_RESTRICT Q        = Q_ptr;
@@ -610,11 +593,7 @@ void ggml_cuda_flash_attn_ext_vec_case_impl(ggml_backend_cuda_context & ctx, ggm
     const bool need_f16_K = type_K == GGML_TYPE_F16;
     const bool need_f16_V = type_V == GGML_TYPE_F16;
     constexpr size_t nbytes_shared = 0;
-<<<<<<< C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\U
     launch_fattn<D, cols_per_block, 1, char, char>(ctx, dst, fattn_kernel, nwarps, nbytes_shared, D, need_f16_K, need_f16_V, false, false);
-=======
-    launch_fattn<D, cols_per_block, 1, false>(ctx, dst, fattn_kernel, nwarps, nbytes_shared, D, need_f16_K, need_f16_V, false);
->>>>>>> C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\B
 }
 
 template <int D, ggml_type type_K, ggml_type type_V>

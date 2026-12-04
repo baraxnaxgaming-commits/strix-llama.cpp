@@ -473,9 +473,6 @@ static constexpr __device__ int ggml_cuda_fattn_mma_padding(const int DKQ, const
 
 // ------------------------------------------------------------------------------------------------------------------
 
-<<<<<<< C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\U
-template<int ncols1, int nwarps, int nbatch_fa, bool use_cp_async, bool oob_check, bool use_sparse>
-=======
 template<int stride_tile, int nwarps, int nbatch_fa, bool use_cp_async, bool oob_check, bool use_sparse, bool short_addresses>
 static __device__ __forceinline__ void flash_attn_ext_f16_load_tile(
         const half2 * const __restrict__ KV, half2 * const __restrict__ tile_KV, const int D2, const int stride_KV,
@@ -594,7 +591,6 @@ static __device__ __forceinline__ void flash_attn_ext_f16_load_tile(
 }
 
 template<int ncols1, int nwarps, int nbatch_fa, bool use_cp_async, bool oob_check, bool use_sparse, int padding>
->>>>>>> C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\B
 static __device__ __forceinline__ void flash_attn_ext_f16_load_mask(
         const half * const __restrict__ mask_h, half * const __restrict__ tile_mask,
         const int stride_mask, const int k_VKQ_0, const int i_sup, const int j0, const uint3 ne01,
@@ -759,11 +755,7 @@ static __device__ __forceinline__ void flash_attn_ext_f16_iter(
         constexpr bool use_cp_async = true;
         cp_async_wait_all();
         __syncthreads();
-<<<<<<< C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\U
-        flash_attn_load_tile<warp_size, nwarps, nbatch_fa, 2*nbatch_V2, stride_tile_V, use_cp_async, oob_check, use_sparse, KV_indirection, swz, T_V, half2>
-=======
         flash_attn_ext_f16_load_tile<stride_tile_V, nwarps, nbatch_fa, use_cp_async, oob_check, use_sparse, ggml_cuda_fattn_mma_short_addresses(DKQ, ncols1, ncols2, use_logit_softcap)>
->>>>>>> C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\B
             (V_h2, tile_V, min(nbatch_V2, DV/2), stride_V, k_VKQ_0, k_VKQ_sup, indices);
     } else {
         // the sparse mask values are gathered per element, always load them synchronously
@@ -788,11 +780,7 @@ static __device__ __forceinline__ void flash_attn_ext_f16_iter(
         if constexpr (nstages <= 1) {
             const int k0_diff = min(k0_stop, DKQ/2) - k0_start; // Only load the real head size from global memory.
             constexpr bool use_cp_async = nstages == 1;
-<<<<<<< C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\U
-            flash_attn_load_tile<warp_size, nwarps, nbatch_fa, 2*nbatch_K2, stride_tile_K, use_cp_async, oob_check, use_sparse, KV_indirection, swz, T_K, half2>
-=======
             flash_attn_ext_f16_load_tile<stride_tile_K, nwarps, nbatch_fa, use_cp_async, oob_check, use_sparse, ggml_cuda_fattn_mma_short_addresses(DKQ, ncols1, ncols2, use_logit_softcap)>
->>>>>>> C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\B
                 (K_h2 + k0_start, tile_K, k0_diff, stride_K, k_VKQ_0, k_VKQ_sup, indices);
             if (use_cp_async) {
                 cp_async_wait_all();
@@ -1000,11 +988,7 @@ static __device__ __forceinline__ void flash_attn_ext_f16_iter(
                     const int i = i0 + T_C_KQ::get_j(l);
                     const int j = ((threadIdx.y / np)*cols_per_warp + T_C_KQ::get_i(l)) / ncols2;
 
-<<<<<<< C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\U
-                    KQ_C[i00/(np*T_C_KQ::J)].x[l] += slope*__half2float(tile_mask[j*(nbatch_fa + 8) + i]);
-=======
-                    KQ_C[i00/(np*T_C_KQ::J)].x[l] += __half2float(tile_mask[j*(nbatch_fa + 2*ggml_cuda_fattn_mma_padding(DKQ, ncols1, ncols2)) + i]);
->>>>>>> C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\B
+                    KQ_C[i00/(np*T_C_KQ::J)].x[l] += slope*__half2float(tile_mask[j*(nbatch_fa + 2*ggml_cuda_fattn_mma_padding(DKQ, ncols1, ncols2)) + i]);
                 }
 #else
 #pragma unroll
@@ -1181,11 +1165,7 @@ static __device__ __forceinline__ void flash_attn_ext_f16_iter(
                 flash_attn_ext_f16_load_mask<ncols1, nwarps, nbatch_fa, use_cp_async, oob_check, use_sparse, ggml_cuda_fattn_mma_padding(DKQ, ncols1, ncols2)>
                     (mask_h, tile_mask, stride_mask, kb0_next*nbatch_fa, k_VKQ_sup, jt*ncols1, ne01, nullptr);
             }
-<<<<<<< C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\U
-            flash_attn_load_tile<warp_size, nwarps, nbatch_fa, 2*nbatch_K2, stride_tile_K, use_cp_async, oob_check, use_sparse, KV_indirection, swz, T_K, half2>
-=======
             flash_attn_ext_f16_load_tile<stride_tile_K, nwarps, nbatch_fa, use_cp_async, oob_check, use_sparse, ggml_cuda_fattn_mma_short_addresses(DKQ, ncols1, ncols2, use_logit_softcap)>
->>>>>>> C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\B
                 (K_h2, tile_K, min(nbatch_K2, DKQ/2), stride_K, kb0_next*nbatch_fa, k_VKQ_sup, indices);
         }
     }
@@ -1206,11 +1186,7 @@ static __device__ __forceinline__ void flash_attn_ext_f16_iter(
             const int i0_diff = min(i0_stop, DV) - i0_start; // Only load the real head size from global memory.
             if (!V_is_K_view || i0_stop > 2*nbatch_K2) {
                 constexpr bool use_cp_async = nstages == 1;
-<<<<<<< C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\U
-                flash_attn_load_tile<warp_size, nwarps, nbatch_fa, 2*nbatch_V2, stride_tile_V, use_cp_async, oob_check, use_sparse, KV_indirection, swz, T_V, half2>
-=======
                 flash_attn_ext_f16_load_tile<stride_tile_V, nwarps, nbatch_fa, use_cp_async, oob_check, use_sparse, ggml_cuda_fattn_mma_short_addresses(DKQ, ncols1, ncols2, use_logit_softcap)>
->>>>>>> C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\B
                     (V_h2 + i0_start/2, tile_V, i0_diff/2, stride_V, k_VKQ_0, k_VKQ_sup, indices);
                 if (use_cp_async) {
                     cp_async_wait_all();
@@ -1657,11 +1633,7 @@ static __device__ __forceinline__ void flash_attn_ext_f16_process_tile(
             flash_attn_ext_f16_load_mask<ncols1, nwarps, nbatch_fa, use_cp_async, oob_check, use_sparse, ggml_cuda_fattn_mma_padding(DKQ, ncols1, ncols2)>
                 (mask_h, tile_mask, stride_mask, kb0*nbatch_fa, k_VKQ_sup, jt*ncols1, ne01, nullptr);
         }
-<<<<<<< C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\U
-        flash_attn_load_tile<warp_size, nwarps, nbatch_fa, 2*nbatch_K2, stride_tile_K, use_cp_async, oob_check, use_sparse, KV_indirection, swz, T_K, half2>
-=======
         flash_attn_ext_f16_load_tile<stride_tile_K, nwarps, nbatch_fa, use_cp_async, oob_check, use_sparse, ggml_cuda_fattn_mma_short_addresses(DKQ, ncols1, ncols2, use_logit_softcap)>
->>>>>>> C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\B
             (K_h2, tile_K, min(nbatch_K2, DKQ/2), stride_K, kb0*nbatch_fa, k_VKQ_sup, indices);
     }
 
@@ -2138,7 +2110,12 @@ static constexpr __host__ __device__ bool ggml_cuda_flash_attn_ext_mma_f16_may_u
            (DKQ == 256 && DV == 256 && ncols1 == 8 && ncols2 == 8);
 }
 
-<<<<<<< C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\U
+#if defined(GGML_USE_HIP)
+static constexpr bool ggml_cuda_fattn_mma_kv_rows_available = false;
+#else
+static constexpr bool ggml_cuda_fattn_mma_kv_rows_available = true;
+#endif // defined(GGML_USE_HIP)
+
 template<int DKQ, int DV, int ncols1, int ncols2, bool use_logit_softcap, bool V_is_K_view, bool use_sparse, ggml_type type_K, ggml_type type_V>
 __launch_bounds__(ggml_cuda_fattn_mma_get_nthreads(DKQ, DV, ncols1*ncols2), ggml_cuda_fattn_mma_get_occupancy(DKQ, DV, ncols1*ncols2))
 static __global__ void flash_attn_ext_f16(
@@ -2151,26 +2128,6 @@ static __global__ void flash_attn_ext_f16(
         const int    * KV_rows_ptr,
         float        * dst_ptr,
         float2       * dst_meta_ptr,
-=======
-#if defined(GGML_USE_HIP)
-static constexpr bool ggml_cuda_fattn_mma_kv_rows_available = false;
-#else
-static constexpr bool ggml_cuda_fattn_mma_kv_rows_available = true;
-#endif // defined(GGML_USE_HIP)
-
-template<int DKQ, int DV, int ncols1, int ncols2, bool use_logit_softcap, bool V_is_K_view, bool use_sparse>
-__launch_bounds__(ggml_cuda_fattn_mma_get_nthreads(DKQ, DV, ncols1*ncols2), ggml_cuda_fattn_mma_get_occupancy(DKQ, DV, ncols1*ncols2))
-static __global__ void flash_attn_ext_f16(
-        const char * Q_ptr,
-        const char * K_ptr,
-        const char * V_ptr,
-        const char * mask_ptr,
-        const char * sinks_ptr,
-        const int  * KV_max_ptr,
-        GGML_FATTN_KV_ROWS_PARAM
-        float      * dst_ptr,
-        float2     * dst_meta_ptr,
->>>>>>> C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\B
         const float scale,
         const float max_bias,
         const float m0,
@@ -2183,14 +2140,9 @@ static __global__ void flash_attn_ext_f16(
                             const int32_t s11,  const int32_t s12,  const int64_t s13,
                             const int32_t s21,  const int32_t s22,  const int64_t s23,
                             const int32_t ne31, const int32_t ne32, const int32_t ne33,
-<<<<<<< C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\U
-                            const int32_t s31,  const int64_t s32,  const int64_t s33,
+                            const int32_t s31,  const GGML_FATTN_NB32_T s32,  const int64_t s33,
         const fattn_bias_indexed bias) {
     GGML_UNUSED(bias); // biased ops are never dispatched to the mma kernel
-=======
-                            const int32_t nb31, const GGML_FATTN_NB32_T nb32, const int64_t nb33) {
-    GGML_FATTN_KV_ROWS_LOCAL
->>>>>>> C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\B
     ggml_cuda_pdl_sync(); // TODO optimize placement
 #if defined(FLASH_ATTN_AVAILABLE) && (defined(VOLTA_MMA_AVAILABLE) || defined(TURING_MMA_AVAILABLE) || defined(AMD_WMMA_AVAILABLE) || defined(AMD_MFMA_AVAILABLE))
     using T_K = decltype(ggml_cuda_fattn_kv_dtype<type_K>());
@@ -2319,11 +2271,7 @@ static __global__ void flash_attn_ext_f16(
         const float2 * Q_f2   = Q + s03*sequence + s02*zt_Q;
         const T_K    * K_h2   = K + s13*sequence + s12*z_KV;
         const half   * mask_h = ncols2 == 1 && !mask ? nullptr :
-<<<<<<< C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\U
             mask + s33*(sequence % ne33) + s32*(zt_Q % ne32);
-=======
-            (const half *) (mask + nb33*(sequence % ne33) + (ggml_cuda_fattn_mma_kv_rows_available ? nb32*(zt_Q % ne32) : 0));
->>>>>>> C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\B
         float2       * dstk   = ((float2 *) dst) + (sequence*ne01.z*ne02 + zt_Q) * (DV/2);
 
         const T_V   * V_h2 = V_is_K_view ? (const T_V *) K_h2 : V + s23*sequence + s22*z_KV;
@@ -2377,11 +2325,7 @@ static __global__ void flash_attn_ext_f16(
     const float2 * Q_f2   = Q + s03*sequence + s02*zt_Q;
     const T_K    * K_h2   = K + s13*sequence + s12*z_KV;
     const half   * mask_h = ncols2 == 1 && !mask ? nullptr :
-<<<<<<< C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\U
         mask + s33*(sequence % ne33) + s32*(zt_Q % ne32);
-=======
-        (const half *) (mask + nb33*(sequence % ne33) + (ggml_cuda_fattn_mma_kv_rows_available ? nb32*(zt_Q % ne32) : 0));
->>>>>>> C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\B
     float2       * dstk   = ((float2 *) dst) + (sequence*ne01.z*ne02 + zt_Q) * (DV/2);
 
     const T_V   * V_h2 = V_is_K_view ? (const T_V *) K_h2 : V + s23*sequence + s22*z_KV;
@@ -2532,13 +2476,8 @@ void ggml_cuda_flash_attn_ext_mma_f16_case(ggml_backend_cuda_context & ctx, ggml
     }
 
     const bool async_kv_preload = nstages == 2 && !use_sparse;
-<<<<<<< C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\U
     launch_fattn<DV, ncols1, ncols2, T_K, T_V>
         (ctx, dst, fattn_kernel, nwarps, nbytes_shared_total, nbatch_fa, true, true, true, use_sparse, warp_size_host, async_kv_preload);
-=======
-    launch_fattn<DV, ncols1, ncols2, true>
-        (ctx, dst, fattn_kernel, nwarps, nbytes_shared_total, nbatch_fa, true, true, use_sparse, warp_size_host, async_kv_preload);
->>>>>>> C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\B
 }
 
 

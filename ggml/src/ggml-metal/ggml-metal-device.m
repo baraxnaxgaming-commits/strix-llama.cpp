@@ -1524,11 +1524,6 @@ void ggml_metal_device_get_memory(ggml_metal_device_t dev, size_t * free, size_t
     }
 }
 
-<<<<<<< C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\U
-static bool ggml_metal_supports_mul_mat_src1_prec(const struct ggml_tensor * op, bool has_bfloat) {
-    GGML_ASSERT(op->op == GGML_OP_MUL_MAT || op->op == GGML_OP_MUL_MAT_ID);
-
-=======
 // trellis types (PTQ1_0, TQ2_T, TQK6/7, TQP5/6/7) have no Metal kernels
 static bool ggml_metal_type_is_trellis(enum ggml_type type) {
     switch (type) {
@@ -1545,8 +1540,9 @@ static bool ggml_metal_type_is_trellis(enum ggml_type type) {
     }
 }
 
-static bool ggml_metal_supports_mul_mat_src1_prec(const struct ggml_tensor * op, bool has_tensor) {
->>>>>>> C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\B
+static bool ggml_metal_supports_mul_mat_src1_prec(const struct ggml_tensor * op, bool has_bfloat) {
+    GGML_ASSERT(op->op == GGML_OP_MUL_MAT || op->op == GGML_OP_MUL_MAT_ID);
+
     const enum ggml_prec prec = ggml_prec_get_src(op, 1);
 
     if (prec == GGML_PREC_F32) {
@@ -1565,13 +1561,9 @@ static bool ggml_metal_supports_mul_mat_op(
         bool mm_path) {
     if (!has_simdgroup_reduction ||
         op->src[0]->type == GGML_TYPE_F8_E4M3 ||
-<<<<<<< C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\U
-        op->src[0]->type == GGML_TYPE_TQ1_0) {
-=======
         op->src[0]->type == GGML_TYPE_NVFP4 ||
         op->src[0]->type == GGML_TYPE_TQ1_0 ||
         ggml_metal_type_is_trellis(op->src[0]->type)) {
->>>>>>> C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\B
         return false;
     }
 
@@ -1790,11 +1782,7 @@ bool ggml_metal_device_supports_op(ggml_metal_device_t dev, const struct ggml_te
         case GGML_OP_ROLL:
             return ggml_is_contiguous(op->src[0]);
         case GGML_OP_FLASH_ATTN_EXT:
-<<<<<<< C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\U
             if (ggml_flash_attn_ext_has_bias(op)) {
-=======
-            if (ggml_flash_attn_ext_has_indexed_bias(op)) {
->>>>>>> C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\B
                 return false;
             }
             // K/V row lists (ggml_flash_attn_ext_rows): one list of cache rows per q slice
@@ -2043,13 +2031,9 @@ bool ggml_metal_device_supports_op(ggml_metal_device_t dev, const struct ggml_te
                 };
             }
         case GGML_OP_GET_ROWS:
-<<<<<<< C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\U
-            return op->src[0]->type != GGML_TYPE_TQ1_0 &&
-=======
             return op->src[0]->type != GGML_TYPE_NVFP4 &&
                    op->src[0]->type != GGML_TYPE_TQ1_0 &&
                    !ggml_metal_type_is_trellis(op->src[0]->type) &&
->>>>>>> C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\B
                    op->src[0]->type != GGML_TYPE_F8_E4M3;
         case GGML_OP_SET_ROWS:
             {

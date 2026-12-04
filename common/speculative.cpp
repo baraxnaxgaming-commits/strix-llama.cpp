@@ -1675,14 +1675,11 @@ public:
         std::vector<bool>    sampled    (n_seq,  false);
 
         block_state.clear();
-<<<<<<< C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\U
-=======
 
         const int32_t n_draft_batch = draft_width(dparams);
         if (n_draft_batch == 0) {
             return;
         }
->>>>>>> C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\B
 
         for (llama_seq_id seq_id = 0; seq_id < (llama_seq_id) n_seq; ++seq_id) {
             auto & dp = dparams[seq_id];

@@ -2954,8 +2954,10 @@ static void ggml_backend_rpc_device_supports_op_prefetch(ggml_backend_dev_t dev,
 
 // cached answer if the layout was seen, else ask the server about this op
 static bool ggml_backend_rpc_device_supports_op(ggml_backend_dev_t dev, const struct ggml_tensor * op) {
-<<<<<<< C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\U
     ggml_backend_rpc_device_context * ctx = (ggml_backend_rpc_device_context *)dev->context;
+    if (op->op == GGML_OP_FLASH_ATTN_EXT && ggml_flash_attn_ext_has_indexed_bias(op)) {
+        return false;
+    }
     const uint64_t key = supports_op_key(op);
     {
         std::lock_guard<std::mutex> lock(ctx->supports_op_mutex);
@@ -2987,11 +2989,6 @@ static bool ggml_backend_rpc_device_supports_op(ggml_backend_dev_t dev, const st
 // called once per graph before scheduling; fetch everything we will need from the server
 static void ggml_backend_rpc_device_graph_preprocess(ggml_backend_dev_t dev, const struct ggml_cgraph * graph) {
     ggml_backend_rpc_device_supports_op_prefetch(dev, graph);
-=======
-    GGML_UNUSED(dev);
-    //TODO: call the remote backend and cache the results
-    return op->op != GGML_OP_FLASH_ATTN_EXT || !ggml_flash_attn_ext_has_indexed_bias(op);
->>>>>>> C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\B
 }
 
 static bool ggml_backend_rpc_device_supports_buft(ggml_backend_dev_t dev, ggml_backend_buffer_type_t buft) {

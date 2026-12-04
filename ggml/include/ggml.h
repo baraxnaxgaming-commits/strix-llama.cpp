@@ -478,15 +478,12 @@ extern "C" {
 
         GGML_OP_GLU,
 
-<<<<<<< C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\U
         GGML_OP_SLEEP,
 
         GGML_OP_SIGMOID_BACK,
-=======
         GGML_OP_EXL3_MUL_MAT,
         GGML_OP_EXL3_GET_ROWS,
         GGML_OP_EXL3_MUL_MAT_ID,
->>>>>>> C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\B
 
         GGML_OP_COUNT,
     };
@@ -2364,7 +2361,6 @@ extern "C" {
             struct ggml_tensor * a,
             int32_t              n_kv_max);
 
-<<<<<<< C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\U
     GGML_API void ggml_flash_attn_ext_set_sinks(
             struct ggml_tensor * a,
             struct ggml_tensor * sinks);
@@ -2391,19 +2387,14 @@ extern "C" {
             struct ggml_tensor * bias,
             struct ggml_tensor * bias_idxs),
             "use ggml_flash_attn_ext_set_bias instead");
-=======
+
     // hint: the mask is the plain causal one over the key index (n_kv == n_q per stream, key j visible to query i
     // iff j <= i), so a backend may skip reading it. The mask must still be supplied and correct.
     GGML_API void ggml_flash_attn_ext_set_causal_prefix(
             struct ggml_tensor * a,
             bool                 causal_prefix);
-
     GGML_API bool ggml_flash_attn_ext_get_causal_prefix(
             const struct ggml_tensor * a);
-
-    GGML_API void ggml_flash_attn_ext_add_sinks(
-            struct ggml_tensor * a,
-            struct ggml_tensor * sinks);
 
     // sparse attention hint: attend only to the first n_kv_raw keys (dense prefix) plus the
     // keys selected by top_k. top_k is I32 [n_top_k, n_tokens, 1, n_streams]; each index i
@@ -2414,20 +2405,9 @@ extern "C" {
             struct ggml_tensor * a,
             struct ggml_tensor * top_k,
                      int64_t     n_kv_raw);
-
-    GGML_API bool ggml_flash_attn_ext_has_indexed_bias(const struct ggml_tensor * a);
-
-    // Add table[indices[key, query], head, query] to the mask before its F16 rounding.
-    // Queries from all streams are flattened in stream order. Indices must be in [0, table->ne[0]).
-    GGML_API void ggml_flash_attn_ext_add_indexed_bias(
-            struct ggml_tensor * a,
-            struct ggml_tensor * table,
-            struct ggml_tensor * indices);
-
     // the bias table (F32 [n_bins, n_head, n_q*n_streams]) and the indices (I32 [n_kv, n_q*n_streams]), or NULL
     GGML_API struct ggml_tensor * ggml_flash_attn_ext_get_bias_table(const struct ggml_tensor * a);
     GGML_API struct ggml_tensor * ggml_flash_attn_ext_get_bias_indices(const struct ggml_tensor * a);
->>>>>>> C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\B
 
     // TODO: needs to be adapted to ggml_flash_attn_ext
     GGML_API struct ggml_tensor * ggml_flash_attn_back(

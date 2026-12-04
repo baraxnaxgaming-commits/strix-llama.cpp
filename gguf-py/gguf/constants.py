@@ -808,10 +808,7 @@ class MODEL_ARCH(IntEnum):
     LIMITE           = auto()
     INKLING2         = auto()
     INKLING2_LOOP    = auto()
-<<<<<<< C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\U
     DOMYN_EDGE       = auto()
-=======
->>>>>>> C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\B
 
 
 class VISION_PROJECTOR_TYPE(IntEnum):
@@ -1848,10 +1845,7 @@ MODEL_ARCH_NAMES: dict[MODEL_ARCH, str] = {
     MODEL_ARCH.LIMITE:           "limite",
     MODEL_ARCH.INKLING2:         "inkling2",
     MODEL_ARCH.INKLING2_LOOP:    "inkling2_loop",
-<<<<<<< C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\U
     MODEL_ARCH.DOMYN_EDGE:       "domynedge",
-=======
->>>>>>> C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\B
 }
 
 VISION_PROJECTOR_TYPE_NAMES: dict[VISION_PROJECTOR_TYPE, str] = {
@@ -7471,7 +7465,6 @@ MODEL_TENSORS: dict[MODEL_ARCH, list[MODEL_TENSOR]] = {
         MODEL_TENSOR.LOOP_FFN_CTRL_GAIN,
         MODEL_TENSOR.LOOP_FFN_CTRL_FORGET,
     ],
-<<<<<<< C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\U
     MODEL_ARCH.DOMYN_EDGE: [
         MODEL_TENSOR.TOKEN_EMBD,
         MODEL_TENSOR.ATTN_Q,
@@ -7488,8 +7481,6 @@ MODEL_TENSORS: dict[MODEL_ARCH, list[MODEL_TENSOR]] = {
         MODEL_TENSOR.FFN_GATE,
         MODEL_TENSOR.OUTPUT_NORM,
     ],
-=======
->>>>>>> C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\B
 }
 
 # tensors that will not be serialized

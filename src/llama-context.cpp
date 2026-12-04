@@ -1365,7 +1365,6 @@ float * llama_context::get_embeddings_seq(llama_seq_id seq_id) {
     return it->second.data();
 }
 
-<<<<<<< C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\U
 float * llama_context::get_embeddings_span(int32_t span) {
     auto it = embd_span.find(span);
     if (it == embd_span.end()) {
@@ -1388,7 +1387,8 @@ void llama_context::output_embd_spans(const llama_ubatch & ubatch, ggml_tensor *
         out.resize(n_row);
         ggml_backend_tensor_get_async(backend_embd, t_embd_span, out.data(), s*n_row*sizeof(float), n_row*sizeof(float));
     }
-=======
+}
+
 bool llama_context::nextn_resident_enable(llama_context & draft) {
     const char * resident = getenv("LLAMA_MTP_RESIDENT");
     if (resident && strcmp(resident, "0") == 0) {
@@ -1500,7 +1500,6 @@ void llama_context::nextn_resident_materialize() {
     ggml_backend_event_synchronize(rows.ready);
     ggml_backend_tensor_get(rows.tensor, embd_nextn.data, rows.tensor->nb[1], rows.n_rows * rows.tensor->nb[1]);
     nextn_resident_host_ready = true;
->>>>>>> C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\B
 }
 
 float * llama_context::get_embeddings_nextn() {
@@ -2178,11 +2177,8 @@ llm_graph_result * llama_context::process_ubatch(const llama_ubatch & ubatch, ll
         reused = true;
         //LLAMA_LOG_DEBUG("%s: reusing previous graph\n", __func__);
 
-<<<<<<< C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\U
-=======
         ggml_backend_sched_prepare_inputs(sched.get());
 
->>>>>>> C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\B
         n_reused++;
     } else {
         // The previous asynchronous graph may still use allocations that reset releases. Building and allocating the
@@ -2629,7 +2625,6 @@ int llama_context::decode(const llama_batch_ext & batch_inp) {
 
     GGML_ASSERT(n_tokens_all <= cparams.n_batch);
 
-<<<<<<< C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\U
     if (llm_graph_pools_spans(cparams) && balloc->get_n_spans() > LLAMA_MAX_POOL_SPANS) {
         LLAMA_LOG_ERROR("%s: too many spans to pool, n_spans = %u > %d\n", __func__, balloc->get_n_spans(), LLAMA_MAX_POOL_SPANS);
         return -1;
@@ -2641,9 +2636,7 @@ int llama_context::decode(const llama_batch_ext & batch_inp) {
                 __func__, n_tokens_all, cparams.n_ubatch);
         return -1;
     }
-=======
     nextn_resident_begin(batch_inp);
->>>>>>> C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\B
 
     GGML_ASSERT((cparams.causal_attn || cparams.n_ubatch >= n_tokens_all) && "non-causal attention requires n_ubatch >= n_tokens");
 
@@ -3331,24 +3324,6 @@ void llama_context::output_reorder() {
 //
 
 uint32_t llama_context::graph_max_nodes() const {
-<<<<<<< C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\U
-    uint32_t res = std::max<uint32_t>(1024u, model.graph_nodes_per_tensor()*model.n_tensors());
-    for (const auto & lora : model.loras) {
-        res += lora->get_n_nodes();
-    }
-
-    // the MoE cache adds a lookup to each MoE layer, and a second expert path with a CPU share (up to ~16 tensors per layer),
-    // which the per-tensor estimates above do not cover for models with few tensors per layer
-    if (cparams.moe_cache_size > 0) {
-        res += 32u*model.hparams.n_layer_all;
-    }
-
-    // a quantized KV cache may rotate Q and K (K cache) and V and the attention output (V cache) of each layer,
-    // 3 nodes per rotation plus the rotation matrices, which the per-tensor estimate above does not cover for
-    // models with few tensors per layer (e.g. fused QKV)
-    if (cparams.kv_quantized) {
-        res += 16u*model.hparams.n_layer_all;
-=======
     uint32_t res;
     // the fork's per-token graph work (qwen4exp indexer score strips, which also multiply with the context length,
     // the Kimi / HRM stacks) still grows with the ubatch, so size it from the context's n_ubatch, not from n_tokens
@@ -3392,7 +3367,19 @@ uint32_t llama_context::graph_max_nodes() const {
         for (const auto & lora : model.loras) {
             res += lora->get_n_nodes();
         }
->>>>>>> C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\B
+    }
+
+    // the MoE cache adds a lookup to each MoE layer, and a second expert path with a CPU share (up to ~16 tensors per layer),
+    // which the per-tensor estimates above do not cover for models with few tensors per layer
+    if (cparams.moe_cache_size > 0) {
+        res += 32u*model.hparams.n_layer_all;
+    }
+
+    // a quantized KV cache may rotate Q and K (K cache) and V and the attention output (V cache) of each layer,
+    // 3 nodes per rotation plus the rotation matrices, which the per-tensor estimate above does not cover for
+    // models with few tensors per layer (e.g. fused QKV)
+    if (cparams.kv_quantized) {
+        res += 16u*model.hparams.n_layer_all;
     }
 
     // every sampler builds n_outputs_max_per_seq chains, see llm_graph_context::build_sampling
@@ -3643,12 +3630,9 @@ llm_graph_params llama_context::graph_params(
         /*.mctx        =*/ mctx,
         /*.cross       =*/ &cross,
         /*.moe_cache   =*/ moe_cache.get(),
-<<<<<<< C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\U
-=======
         /*.prec_policy =*/ &model.prec_policy,
         /*.hdmd        =*/ model.hdmd.rot.empty() ? nullptr : &model.hdmd,
         /*.exl3        =*/ model.exl3.linears.empty() && model.exl3.rows.empty() ? nullptr : &model.exl3,
->>>>>>> C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\B
         /*.layer_inp_dev =*/ layer_inp_dev,
         /*.layer_inp_src =*/ supports_embd_row() ? cparams.ctx_other->get_layer_inp_dev() : nullptr,
         /*.h_nextn_dev   =*/ cparams.embeddings_nextn_dev ? h_nextn_dev : nullptr,

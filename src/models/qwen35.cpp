@@ -246,14 +246,10 @@ llama_model_qwen35::graph::graph(const llm_graph_params & params) :
     }
 
     // LM head
-<<<<<<< C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\U
-    cur = build_lora_mm(model.output, cur);
-=======
     cur = build_lora_mm(model.output, cur, model.output_s);
     if (cparams.embeddings_nextn && n_tokens <= 16 && cur->op == GGML_OP_MUL_MAT) {
         ggml_mul_mat_set_hint(cur, GGML_HINT_EXACT_BATCH);
     }
->>>>>>> C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\B
 
     cb(cur, "result_output", -1);
     res->t_logits = cur;
@@ -693,9 +689,6 @@ llama_model_qwen35::graph_mtp::graph_mtp(const llm_graph_params & params)
 
     ggml_tensor * head_w = layer.nextn.shared_head_head ? layer.nextn.shared_head_head : model.output;
     GGML_ASSERT(head_w && "QWEN35 MTP: missing LM head (nextn.shared_head_head or model.output)");
-<<<<<<< C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\U
-    cur = build_lora_mm(head_w, cur);
-=======
     if (mtp_draft != nullptr && head_w == model.output && n_outputs == 1) {
         // this context drafts over a row subset of the LM head: scatter its logits into a full-vocab row of -inf
         GGML_ASSERT(mtp_draft->n_keep == cparams.mtp_draft_vocab);
@@ -708,7 +701,6 @@ llama_model_qwen35::graph_mtp::graph_mtp(const llm_graph_params & params)
     } else {
         cur = build_lora_mm(head_w, cur, head_s);
     }
->>>>>>> C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\B
     cb(cur, "result_output", -1);
 
     res->t_logits = cur;

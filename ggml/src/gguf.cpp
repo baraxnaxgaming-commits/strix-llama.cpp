@@ -728,9 +728,7 @@ static struct gguf_context * gguf_init_from_reader(const struct gguf_reader & gr
                 ok = false;
                 break;
             }
-<<<<<<< C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\U
             info.t.type = ggml_type(type);
-=======
             // ids inside the range can still be unassigned (e.g. 142, PQ2_0, which is not ported)
             if (ggml_blck_size(info.t.type) == 0) {
                 GGML_LOG_ERROR("%s: tensor '%s' has invalid ggml type %d (unassigned type id)\n",
@@ -738,7 +736,6 @@ static struct gguf_context * gguf_init_from_reader(const struct gguf_reader & gr
                 ok = false;
                 break;
             }
->>>>>>> C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\B
             const size_t  type_size = ggml_type_size(info.t.type);
             const int64_t blck_size = ggml_blck_size(info.t.type);
 

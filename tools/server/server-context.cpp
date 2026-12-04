@@ -2153,7 +2153,6 @@ private:
 
         slot.prompt_save(*prompt_cache);
 
-<<<<<<< C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\U
         const auto lora = get_task_lora(task);
 
         if (!slot.prompt_load(*prompt_cache, task.tokens, lora)) {
@@ -2169,24 +2168,6 @@ private:
                 if (!slot.prompt_load(*prompt_cache, task.tokens, lora)) {
                     slot.prompt_clear();
                 }
-=======
-        bool loaded = slot.prompt_load(*prompt_cache, task.tokens);
-
-        if (!loaded) {
-            // a failed restore leaves the sequence in an unknown state, so its tokens no longer describe it
-            slot.prompt_clear();
-
-            // make room: purge idle slots, least recently used first, each saved to the cache.
-            // A save can evict the entry we want, so stop then.
-            const uint64_t id_wanted = prompt_cache->id_failed;
-
-            while (!loaded && prompt_cache->contains(id_wanted) && try_clear_idle_slots()) {
-                loaded = slot.prompt_load(*prompt_cache, task.tokens);
-            }
-
-            if (!loaded) {
-                slot.prompt_clear();
->>>>>>> C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\B
             }
         }
 
@@ -2250,19 +2231,13 @@ private:
     }
 
     bool launch_slot_with_task(server_slot & slot, server_task && task) {
-<<<<<<< C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\U
+        // anchor the throughput series before the counters start moving after an idle period
+        dash_sample();
+
         auto task_loras = get_task_lora(task);
 
         // the state can come from the prompt cache, so it is compared with its own lora config, not with the one of the last task
         if (!are_lora_equal(task_loras, slot.prompt.lora)) {
-=======
-        // anchor the throughput series before the counters start moving after an idle period
-        dash_sample();
-
-        // per-request lora if given, otherwise the global config
-        auto task_loras = task.params.lora.empty() ? params_base.lora_adapters : construct_lora_list(task.params.lora);
-        if (!are_lora_equal(task_loras, slot.lora)) {
->>>>>>> C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\B
             // if lora has changed, check to see if the cache should be cleared
             if (lora_should_clear_cache(slot.prompt.lora, task_loras)) {
                 SLT_TRC(slot, "clearing cache for lora change. %zu loras -> %zu loras\n", slot.prompt.lora.size(), task_loras.size());
@@ -4768,13 +4743,9 @@ private:
 
                     if (!slot.can_split()) {
                         // cannot fit the prompt in the current batch - will try next iter
-<<<<<<< C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\U
                         // with non-causal attention the whole batch must fit in one ubatch, see llama_decode
                         const int32_t n_batch_max = llama_get_causal_attn(ctx_tgt) ? n_batch : std::min(n_batch, n_ubatch);
                         if (batch.size() + slot.task->n_tokens() > n_batch_max) {
-=======
-                        if (batch.size() + n_prompt_in > n_batch) {
->>>>>>> C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\B
                             return;
                         }
                     }
@@ -5387,12 +5358,9 @@ private:
                             slot.smpl.get(), slot.ctx_tgt, spec_i_batch, slot.spec_draft,
                             synth_probs, slot.spec_synth_rng, slot.spec_is_replay);
                 } else if (slot.spec_is_replay) {
-<<<<<<< C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\U
-=======
                     // replayed tokens were accepted before the restore; re-verifying them can
                     // disagree when logits depend on batch shape, and each disagreement restores
                     // the same checkpoint again - the slot stops making progress
->>>>>>> C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\B
                     accepted = server_accept_replay(slot.smpl.get(), slot.ctx_tgt, spec_i_batch, slot.spec_draft);
                 } else if (use_rejection && !slot.spec_backend_verify) {
                     accepted = common_sampler_sample_and_accept_n_rejection(slot.smpl.get(), slot.ctx_tgt, spec_i_batch, slot.spec_draft, slot.spec_draft_q);

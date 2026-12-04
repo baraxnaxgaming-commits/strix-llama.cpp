@@ -20,7 +20,17 @@
 // The macro on the following line shifts it by a factor of 2**3=8, as was needed to fix https://github.com/ggml-org/llama.cpp/issues/18606 .
 #define FATTN_KQ_MAX_OFFSET (3.0f*0.6931f)
 
-<<<<<<< C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\U
+#if defined(GGML_USE_HIP)
+#define GGML_FATTN_NB32_T int32_t
+#else
+#define GGML_FATTN_NB32_T int64_t
+#endif // defined(GGML_USE_HIP)
+
+// kv_rows is now an unconditional kernel parameter (upstream feature), so these macros expand on all platforms.
+#define GGML_FATTN_KV_ROWS_PARAM const int * __restrict__ KV_rows_ptr,
+#define GGML_FATTN_KV_ROWS_ARG(x) x,
+#define GGML_FATTN_KV_ROWS_LOCAL
+
 struct fattn_bias_indexed {
     const float   * bias;
     const int32_t * bias_idxs;
@@ -53,30 +63,6 @@ using fattn_kernel_t = void (*)(
         const int    * __restrict__ KV_rows,
         float        * __restrict__ dst,
         float2       * __restrict__ dst_meta,
-=======
-#if defined(GGML_USE_HIP)
-#define GGML_FATTN_KV_ROWS_PARAM
-#define GGML_FATTN_KV_ROWS_ARG(x)
-#define GGML_FATTN_KV_ROWS_LOCAL constexpr const int * KV_rows_ptr = nullptr;
-#define GGML_FATTN_NB32_T int32_t
-#else
-#define GGML_FATTN_KV_ROWS_PARAM const int * __restrict__ KV_rows_ptr,
-#define GGML_FATTN_KV_ROWS_ARG(x) x,
-#define GGML_FATTN_KV_ROWS_LOCAL
-#define GGML_FATTN_NB32_T int64_t
-#endif // defined(GGML_USE_HIP)
-
-typedef void (* fattn_kernel_t)(
-        const char * __restrict__ Q,
-        const char * __restrict__ K,
-        const char * __restrict__ V,
-        const char * __restrict__ mask,
-        const char * __restrict__ sinks,
-        const int  * __restrict__ KV_max,
-        GGML_FATTN_KV_ROWS_PARAM
-        float      * __restrict__ dst,
-        float2     * __restrict__ dst_meta,
->>>>>>> C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\B
         const float scale,
         const float max_bias,
         const float m0,
@@ -89,12 +75,8 @@ typedef void (* fattn_kernel_t)(
                             const int32_t s11,  const int32_t s12,  const int64_t s13,
                             const int32_t s21,  const int32_t s22,  const int64_t s23,
                             const int32_t ne31, const int32_t ne32, const int32_t ne33,
-<<<<<<< C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\U
-                            const int32_t s31,  const int64_t s32,  const int64_t s33,
+                            const int32_t s31,  const GGML_FATTN_NB32_T s32,  const int64_t s33,
         const fattn_bias_indexed bias);
-=======
-                            const int32_t nb31, const GGML_FATTN_NB32_T nb32, const int64_t nb33);
->>>>>>> C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\B
 
 typedef float (*vec_dot_KQ_t)(
     const char * GGML_CUDA_RESTRICT K_c, const void * GGML_CUDA_RESTRICT Q_v, const int * GGML_CUDA_RESTRICT Q_q8 , const void * GGML_CUDA_RESTRICT Q_ds);
@@ -1334,18 +1316,11 @@ static __global__ void flash_attn_combine_results(
     dst[tid] = fattn_normalize(VKQ_numerator, VKQ_denominator);
 }
 
-<<<<<<< C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\U
 template <int DV, int ncols1, int ncols2, typename T_K_stride, typename T_V_stride>
 void launch_fattn(
     ggml_backend_cuda_context & ctx, ggml_tensor * dst, fattn_kernel_t fattn_kernel,
     const int nwarps, const size_t nbytes_shared,
     const int nbatch_fa, const bool need_f16_K, const bool need_f16_V, const bool stream_k, const bool use_sparse,
-=======
-template <int DV, int ncols1, int ncols2, bool stream_k>
-void launch_fattn(
-    ggml_backend_cuda_context & ctx, ggml_tensor * dst, fattn_kernel_t fattn_kernel, const int nwarps, const size_t nbytes_shared,
-    const int nbatch_fa, const bool need_f16_K, const bool need_f16_V, const bool use_sparse,
->>>>>>> C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\B
     const int warp_size = WARP_SIZE, const bool async_kv_preload = false
 ) {
     constexpr int ncols = ncols1 * ncols2;

@@ -849,6 +849,12 @@ static best_fattn_kernel ggml_cuda_get_best_fattn_kernel(const int device, const
     // the tile kernel for DKQ=576 only has the ncols2 = 4 and 16 variants
     const best_fattn_kernel tile_kernel = Q->ne[0] == 576 && gqa_ratio % 4 != 0 ? BEST_FATTN_KERNEL_NONE : BEST_FATTN_KERNEL_TILE;
 
+    const int ncols2_max = Q->ne[0] == 320 ? 32 : ((Q->ne[0] == 576 || Q->ne[0] == 192) ? 16 : 8);
+    int gqa_ratio_eff = 1;
+    while (max_bias == 0.0f && (!mask || mask->ne[2] == 1) && gqa_ratio % (2*gqa_ratio_eff) == 0 && gqa_ratio_eff < ncols2_max) {
+        gqa_ratio_eff *= 2;
+    }
+
     if (ggml_cuda_fattn_tile_q8_0_KV_supported(dst) && gqa_opt_applies && gqa_ratio_eff >= 2) {
         return BEST_FATTN_KERNEL_TILE;
     }
@@ -885,21 +891,16 @@ static best_fattn_kernel ggml_cuda_get_best_fattn_kernel(const int device, const
     }
 
     // AMD WMMA is faster than the tile kernel if the wide tiles with high arithmetic intensity can be utilized.
-<<<<<<< C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\U
-    if ((amd_wmma_available(cc) && gqa_opt_applies && Q->ne[0] <= 256) && Q->ne[0] != 40 && Q->ne[0] != 72 &&
-            Q->ne[1] * ncols2 > (Q->ne[0] <= 128 ? 8 : 16)) {
+    // Only head sizes that have WMMA device code in flash_attn_ext_f16 (fattn-mma-f16.cuh, AMD_WMMA_AVAILABLE guard:
+    // DKQ <= 128 or DKQ == 256) may be routed here; any other head sizes (e.g. 192) hit NO_DEVICE_CODE -> __trap().
+    if ((amd_wmma_available(cc) && gqa_opt_applies && (Q->ne[0] <= 128 || Q->ne[0] == 256)) && Q->ne[0] != 40 && Q->ne[0] != 72 &&
+            Q->ne[1] * gqa_ratio_eff > (Q->ne[0] <= 128 ? 8 : 16)) {
         return BEST_FATTN_KERNEL_MMA_F16;
     }
 
     // Mask-less attention with many queries (e.g. vision encoders) cannot use the GQA tiles above.
     // The WMMA kernel is still much faster than the tile kernel for this case:
-    if (amd_wmma_available(cc) && !mask && Q->ne[0] <= 256 && Q->ne[1] >= 128) {
-=======
-    // Only head sizes that have WMMA device code in flash_attn_ext_f16 (fattn-mma-f16.cuh, AMD_WMMA_AVAILABLE guard:
-    // DKQ <= 128 or DKQ == 256) may be routed here; any other head size (e.g. 192) hits NO_DEVICE_CODE -> __trap().
-    if ((amd_wmma_available(cc) && gqa_opt_applies && (Q->ne[0] <= 128 || Q->ne[0] == 256)) && Q->ne[0] != 40 && Q->ne[0] != 72 &&
-            Q->ne[1] * gqa_ratio_eff > (Q->ne[0] <= 128 ? 8 : 16)) {
->>>>>>> C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\B
+    if (amd_wmma_available(cc) && !mask && (Q->ne[0] <= 128 || Q->ne[0] == 256) && Q->ne[1] >= 128) {
         return BEST_FATTN_KERNEL_MMA_F16;
     }
 
@@ -1232,7 +1233,7 @@ static bool ggml_cuda_fa7_supported(const ggml_backend_cuda_context & ctx, const
 #if defined(GGML_USE_HIP)
     const ggml_tensor * Q = dst->src[0], * K = dst->src[1], * V = dst->src[2], * mask = dst->src[3];
     if (!GGML_CUDA_CC_IS_RDNA3_5(ggml_cuda_info().devices[ctx.device].cc)) return false;
-    if (!K || !V || !mask || dst->src[4] || dst->src[5] || dst->src[6] || dst->src[7]) return false;
+    if (!K || !V || !mask || dst->src[4] || dst->src[5] || dst->src[6] || dst->src[7] || dst->src[8]) return false;
     if (!ggml_flash_attn_ext_get_causal_prefix(dst)) return false;   // the kernel applies index-causal masking itself
     if (Q->type != GGML_TYPE_F32 || K->type != GGML_TYPE_F16 || V->type != GGML_TYPE_F16 || dst->type != GGML_TYPE_F32) return false;
     const int64_t T = Q->ne[1];
@@ -1343,10 +1344,10 @@ void ggml_cuda_flash_attn_ext(ggml_backend_cuda_context & ctx, ggml_tensor * dst
         }
     }
 #endif
-    // a selected-key op without a mask carries its visibility only in src[6], which the dense kernels ignore:
+    // a selected-key op without a mask carries its visibility only in src[8], which the dense kernels ignore:
     // reaching them would attend to the whole padded cache
-    if (dst->src[6] && !dst->src[3]) {
-        const ggml_tensor * q = dst->src[0], * k = dst->src[1], * v = dst->src[2], * ids = dst->src[6];
+    if (dst->src[8] && !dst->src[3]) {
+        const ggml_tensor * q = dst->src[0], * k = dst->src[1], * v = dst->src[2], * ids = dst->src[8];
         GGML_ABORT("flash_attn_ext: maskless selected-key attention was not taken by a QSA kernel (%s): q [%lld,%lld,%lld,%lld] %s nb %zu/%zu, "
                    "k [%lld,%lld,%lld,%lld] %s nb %zu/%zu/%zu, v %s nb %zu/%zu, ids [%lld,%lld,%lld,%lld] nb %zu, src5 %d src7 %d p4 %d dst contiguous %d",
                    dst->name, (long long) q->ne[0], (long long) q->ne[1], (long long) q->ne[2], (long long) q->ne[3], ggml_type_name(q->type), q->nb[1], q->nb[2],
@@ -1372,9 +1373,9 @@ void ggml_cuda_flash_attn_ext(ggml_backend_cuda_context & ctx, ggml_tensor * dst
 }
 
 bool ggml_cuda_flash_attn_ext_supported(int device, const ggml_tensor * dst) {
-    // a maskless selected-key op (visibility only in src[6]) runs on the QSA kernels alone: an op neither takes must
+    // a maskless selected-key op (visibility only in src[8]) runs on the QSA kernels alone: an op neither takes must
     // go to another backend instead of the abort in ggml_cuda_flash_attn_ext
-    if (dst->src[6] && !dst->src[3]) {
+    if (dst->src[8] && !dst->src[3]) {
 #if defined(GGML_USE_HIP)
         return ggml_cuda_flash_attn_ext_qsa_decode_supported_dev(device, dst) ||
                ggml_cuda_flash_attn_ext_qsa_prefill_supported_dev(device, dst);

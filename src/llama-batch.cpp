@@ -12,7 +12,6 @@
 #include <algorithm>
 #include <sstream>
 
-<<<<<<< C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\U
 std::vector<llama_ubatch_span> llama_ubatch_get_spans(const llama_ubatch & ubatch) {
     std::vector<llama_ubatch_span> res;
     if (ubatch.span == nullptr) {
@@ -32,7 +31,8 @@ std::vector<llama_ubatch_span> llama_ubatch_get_spans(const llama_ubatch & ubatc
     }
 
     return res;
-=======
+}
+
 void llama_resident_nextn::export_rows(ggml_backend_t backend, ggml_tensor * src, size_t offset) {
     GGML_ASSERT(src->type == GGML_TYPE_F32 && ggml_is_contiguous(src));
     GGML_ASSERT(offset == n_exported && ggml_nbytes(src) % tensor->nb[1] == 0);
@@ -68,7 +68,6 @@ llama_resident_nextn::~llama_resident_nextn() {
     }
     ggml_backend_event_free(done);
     ggml_backend_event_free(ready);
->>>>>>> C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\B
 }
 
 llama_batch_allocr::llama_batch_allocr(uint32_t n_pos_per_embd, bool allow_mixed) : n_pos_per_embd(n_pos_per_embd), allow_mixed(allow_mixed) {
@@ -1382,11 +1381,8 @@ void llama_batch_ext::clear() {
     tokens.clear();
     embd  .clear();
     state .clear();
-<<<<<<< C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\U
     span_types.clear();
-=======
     resident.reset();
->>>>>>> C:\Users\Maxime\AppData\Local\Temp\tmp0_gc6p8z\B
     n_embd = 0;
 }
 

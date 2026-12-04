@@ -2440,7 +2440,7 @@ static bool ggml_cuda_should_fuse_mul_mat_vec_f(const ggml_tensor * tensor, cons
     return use_mul_mat_vec_f;
 }
 
-static bool ggml_cuda_should_fuse_mul_mat_vec_q(const ggml_tensor * tensor) {
+bool ggml_cuda_should_fuse_mul_mat_vec_q(const ggml_tensor * tensor) {
     ggml_tensor *       src0 = tensor->src[0];
     ggml_tensor *       src1 = tensor->src[1];
     const ggml_tensor * dst  = tensor;
@@ -2692,7 +2692,7 @@ static bool ggml_cuda_mul_mat(ggml_backend_cuda_context & ctx, const ggml_tensor
         } else {
             ggml_cuda_mul_mat_dq(ctx, src0, src1, dst);
         }
-        return;
+        return false;
     }
 
     const bool bad_padding_clear = ggml_backend_buffer_get_usage(src0->buffer) == GGML_BACKEND_BUFFER_USAGE_COMPUTE
@@ -2720,7 +2720,7 @@ static bool ggml_cuda_mul_mat(ggml_backend_cuda_context & ctx, const ggml_tensor
             dst_col.src[1] = &src1_col;
             ggml_cuda_mul_mat(ctx, src0, &src1_col, &dst_col);
         }
-        return;
+        return false;
     }
     if (ggml_cuda_should_use_mmvf(src0, src1->type, cc, warp_size, mmvf_ncols, false)) {
         // The custom vector kernel can be used over batched cuBLAS GEMM.
@@ -2735,9 +2735,9 @@ static bool ggml_cuda_mul_mat(ggml_backend_cuda_context & ctx, const ggml_tensor
     if (ne11 > 3 && ne11 <= 8 && GGML_CUDA_CC_IS_AMD(cc) && !ggml_is_quantized(src0->type) &&
             src0->ne[1] <= 64 &&
             src0->ne[1] % (GGML_CUDA_CC_IS_CDNA(cc) ? MMF_ROWS_PER_BLOCK_CDNA : MMF_ROWS_PER_BLOCK) != 0 &&
-            ggml_cuda_should_use_mmvf(src0, cc, warp_size, 3)) {
+            ggml_cuda_should_use_mmvf(src0, src1->type, cc, warp_size, 3, /*mul_mat_id =*/ false)) {
         ggml_cuda_mul_mat_vec_f(ctx, src0, src1, nullptr, dst);
-        return;
+        return false;
     }
     // A transposed vector can still use MMVF (i.e. ne01 == 1)
     if (ne01 == 1 && ne11 > MMVF_MAX_BATCH_SIZE && ne2 == 1 && ne3 == 1
@@ -2767,10 +2767,9 @@ static bool ggml_cuda_mul_mat(ggml_backend_cuda_context & ctx, const ggml_tensor
         ggml_cuda_mul_mat_vec_q(ctx, src0, src1, nullptr, dst, fold ? &fusion : nullptr);
         return fold;
     }
-    }
     if (ggml_cuda_mmb_supported_mm(ctx, src0, src1, dst)) {
         ggml_cuda_mul_mat_mmb(ctx, src0, src1, dst);
-        return;
+        return false;
     }
     if (use_mmq_few) {
         ggml_cuda_mul_mat_q_few(ctx, src0, src1, nullptr, dst, scale_fold ? &fusion : nullptr);
@@ -2861,7 +2860,7 @@ static bool ggml_cuda_mul_mat_id(ggml_backend_cuda_context & ctx, ggml_tensor * 
         } else {
             ggml_cuda_mul_mat_id_r2_gemv(ctx, src0, src1, ids, dst);
         }
-        return;
+        return false;
     }
 
     // [TAG_MUL_MAT_ID_CUDA_GRAPHS]
@@ -2886,7 +2885,7 @@ static bool ggml_cuda_mul_mat_id(ggml_backend_cuda_context & ctx, ggml_tensor * 
 
         if (ggml_cuda_mmb_supported_mmid(ctx, src0, src1, ids, dst)) {
             ggml_cuda_mul_mat_id_mmb(ctx, src0, src1, ids, dst);
-            return;
+            return false;
         }
 
         if (use_mmq_few) {
@@ -3061,7 +3060,7 @@ static __global__ void mul_mat_scale_dense(float * dst, const float * scale,
         size_t snb0, size_t snb1, size_t snb2, size_t snb3) {
     const int64_t i = (int64_t) blockIdx.x * blockDim.x + threadIdx.x;
     if (i >= ne0*ne1*ne2*ne3) {
-        return;
+        return false;
     }
     const int64_t i0 = i % ne0;
     const int64_t i1 = (i / ne0) % ne1;
@@ -3077,14 +3076,14 @@ static __global__ void mul_mat_scale_id(float * dst, const float * scale, const 
         size_t channel_stride, size_t expert_stride) {
     const int64_t i = (int64_t) blockIdx.x * blockDim.x + threadIdx.x;
     if (i >= ne0*ne1*ne2) {
-        return;
+        return false;
     }
     const int64_t i0 = i % ne0;
     const int64_t i1 = (i / ne0) % ne1;
     const int64_t i2 = i / (ne0*ne1);
     const int64_t expert = ids[i1*ids_s0 + i2*ids_s1];
     if (expert < 0) {
-        return;
+        return false;
     }
     dst[i] *= *(const float *) ((const char *) scale + i0*channel_stride + expert*expert_stride);
 }

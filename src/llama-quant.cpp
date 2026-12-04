@@ -509,67 +509,6 @@ static ggml_type tensor_type_fallback(quantize_state_impl & qs, const ggml_tenso
     return fallback_type;
 }
 
-    if (ncols % qk_k != 0) { // this tensor's shape is incompatible with this quant
-        LLAMA_LOG_WARN("warning: %-36s - ncols %6" PRId64 " not divisible by %3" PRId64 " (required for type %7s) ",
-                        t->name, ncols, qk_k, ggml_type_name(target_type));
-        ++qs.n_fallback;
-
-        switch (target_type) {
-            // types on the left: block size 256
-            case GGML_TYPE_IQ1_S:
-            case GGML_TYPE_IQ1_M:
-            case GGML_TYPE_IQ2_XXS:
-            case GGML_TYPE_IQ2_XS:
-            case GGML_TYPE_IQ2_S:
-            case GGML_TYPE_IQ3_XXS:
-            case GGML_TYPE_IQ3_S:   // types on the right: block size 32
-            case GGML_TYPE_IQ4_XS:  return_type = GGML_TYPE_IQ4_NL; break;
-            case GGML_TYPE_Q2_0:
-            case GGML_TYPE_PTQ1_0:
-            case GGML_TYPE_TQ2_T:
-            case GGML_TYPE_TQK6:
-            case GGML_TYPE_TQK7:
-            case GGML_TYPE_TQP5:
-            case GGML_TYPE_TQP6:
-            case GGML_TYPE_TQP7:
-            case GGML_TYPE_Q2_K:
-            case GGML_TYPE_Q3_K:
-            case GGML_TYPE_TQ1_0:
-            case GGML_TYPE_TQ2_0:   return_type = GGML_TYPE_Q4_0;   break;
-            case GGML_TYPE_Q4_0_ROCMFP4:
-            case GGML_TYPE_Q4_0_ROCMFP4_FAST: return_type = GGML_TYPE_Q4_0; break;
-            case GGML_TYPE_Q3_0_ROCMFPX:
-            case GGML_TYPE_Q2_0_ROCMFPX:
-            case GGML_TYPE_Q6_0_ROCMFPX:
-            case GGML_TYPE_Q8_0_ROCMFPX: return_type = GGML_TYPE_Q8_0; break;
-            case GGML_TYPE_Q4_K:    return_type = GGML_TYPE_Q5_0;   break;
-            case GGML_TYPE_Q5_K:    return_type = GGML_TYPE_Q5_1;   break;
-            case GGML_TYPE_Q6_K:    return_type = GGML_TYPE_Q8_0;   break;
-            default:
-                if (qk_k <= 32) {
-                    // the target is already a 32-block type, so there is no smaller block to demote to
-                    // the check below turns it into F16, as a 256-block type does when its fallback does not fit
-                    return_type = target_type;
-                    break;
-                }
-                throw std::runtime_error(format("no tensor type fallback is defined for type %s",
-                                                ggml_type_name(target_type)));
-        }
-        if (ncols % ggml_blck_size(return_type) != 0) {
-            //
-            // the fallback return type is still not compatible for this tensor!
-            //
-            // most likely, this tensor's first dimension is not divisible by 32.
-            // this is very rare. we can either abort the quantization, or
-            // fallback to F16 / F32.
-            //
-            LLAMA_LOG_WARN("(WARNING: must use F16 due to unusual shape) ");
-            return_type = GGML_TYPE_F16;
-        }
-        LLAMA_LOG_WARN("-> falling back to %7s\n", ggml_type_name(return_type));
-    }
-    return return_type;
-
 static double bits_per_weight(ggml_type t) {
     return 8.0 * ggml_type_size(t) / ggml_blck_size(t);
 }
@@ -762,7 +701,7 @@ static ggml_type llama_tensor_get_type_impl(quantize_state_impl & qs, ggml_type 
                 ftype == LLAMA_FTYPE_MOSTLY_Q4_0_ROCMFP4_FAST_COHERENT ||
                 ftype == LLAMA_FTYPE_MOSTLY_Q4_0_ROCMFP4_STRIX ||
                 ftype == LLAMA_FTYPE_MOSTLY_Q4_0_ROCMFP4_STRIX_LEAN) {
-                new_type = category == tensor_category::TOKEN_EMBD ?
+                new_type = category == TENSOR_CATEGORY_TOKEN_EMBD ?
                     ((ftype == LLAMA_FTYPE_MOSTLY_Q4_0_ROCMFP4_LEAN ||
                       ftype == LLAMA_FTYPE_MOSTLY_Q4_0_ROCMFP4_STRIX_LEAN) ? GGML_TYPE_Q5_K : GGML_TYPE_Q6_K) :
                     ((ftype == LLAMA_FTYPE_MOSTLY_Q4_0_ROCMFP4_FAST_COHERENT ||

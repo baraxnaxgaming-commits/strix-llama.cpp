@@ -2686,19 +2686,6 @@ struct llama_model_inkling2 : public llama_model_base {
         ggml_tensor * ctrl_forget[LOOP_CTRL_COUNT] = {};
     };
 
-    // the layers stored in the file
-    virtual int n_layer_phys() const { return hparams.n_layer(); }
-
-    // message controllers of the q, k, v and ffn inputs of a looped layer (inkling2_loop)
-    enum { LOOP_CTRL_Q, LOOP_CTRL_K, LOOP_CTRL_V, LOOP_CTRL_FFN, LOOP_CTRL_COUNT };
-
-    struct loop_layer {
-        ggml_tensor * msg_query = nullptr;
-        ggml_tensor * ctrl_down[LOOP_CTRL_COUNT]   = {};
-        ggml_tensor * ctrl_gain[LOOP_CTRL_COUNT]   = {};
-        ggml_tensor * ctrl_forget[LOOP_CTRL_COUNT] = {};
-    };
-
     struct graph : public llm_graph_context {
         graph(const llm_graph_params & params);
         // the same, one contiguous [n_embd, n_tokens] tensor per query column, without the transpose and the views

@@ -121,7 +121,7 @@ llama_model_muse_glimmer::graph::graph(const llm_graph_params & params)
             cur = ggml_mul(ctx0, cur, gate);
             cb(cur, "attn_gated", il);
 
-            cur = build_lora_mm(model.layers[il].wo, cur);
+            cur = build_lora_mm(model.layers[il].wo, cur, model.layers[il].wo_s);
             cb(cur, "attn_o_proj", il);
         }
 
@@ -169,7 +169,7 @@ llama_model_muse_glimmer::graph::graph(const llm_graph_params & params)
     res->t_embd = cur;
 
     // lm_head, followed by output multiplier
-    cur = build_lora_mm(model.output, cur);
+    cur = build_lora_mm(model.output, cur, model.output_s);
     cur = ggml_scale(ctx0, cur, hparams.f_logit_scale);
 
     // Final logit tanh softcap (from gemma3.cpp).

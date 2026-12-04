@@ -288,12 +288,12 @@ llama_model_gemma4::graph::graph(const llm_graph_params & params) :
         ggml_tensor * qkv_fused = nullptr;
         ggml_tensor * Qcur;
         if (model.layers[il].wqkv) {
-            qkv_fused = build_lora_mm(model.layers[il].wqkv, cur);
+            qkv_fused = build_lora_mm(model.layers[il].wqkv, cur, model.layers[il].wqkv_s);
             cb(qkv_fused, "wqkv", il);
             const int64_t q_dim = n_embd_head * n_head;
             Qcur = ggml_cont(ctx0, ggml_view_2d(ctx0, qkv_fused, q_dim, n_rows, qkv_fused->nb[1], 0));
         } else {
-            Qcur = build_lora_mm(model.layers[il].wq, cur);
+            Qcur = build_lora_mm(model.layers[il].wq, cur, model.layers[il].wq_s);
         }
         {
             cb(Qcur, "Qcur", il);
@@ -319,9 +319,9 @@ llama_model_gemma4::graph::graph(const llm_graph_params & params) :
                 Kcur = ggml_cont(ctx0, ggml_view_2d(ctx0, qkv_fused, k_dim, n_tokens, qkv_fused->nb[1], q_dim * esize));
                 Vcur = ggml_cont(ctx0, ggml_view_2d(ctx0, qkv_fused, v_dim, n_tokens, qkv_fused->nb[1], (q_dim + k_dim) * esize));
             } else {
-                Kcur = build_lora_mm(model.layers[il].wk, cur);
+                Kcur = build_lora_mm(model.layers[il].wk, cur, model.layers[il].wk_s);
                 Vcur = model.layers[il].wv
-                       ? build_lora_mm(model.layers[il].wv, cur)
+                       ? build_lora_mm(model.layers[il].wv, cur, model.layers[il].wv_s)
                        : Kcur; // if v_proj is not present, use Kcur as Vcur
             }
             cb(Kcur, "Kcur", il);
@@ -498,7 +498,7 @@ llama_model_gemma4::graph::graph(const llm_graph_params & params) :
     res->t_embd = cur;
 
     // lm_head
-    cur = build_lora_mm(model.output, cur);
+    cur = build_lora_mm(model.output, cur, model.output_s);
 
     if (hparams.f_final_logit_softcapping) {
         cur = ggml_scale(ctx0, cur, 1.0f / hparams.f_final_logit_softcapping);

@@ -1396,7 +1396,7 @@ llama_model_deepseek4::graph_mtp::graph_mtp(const llm_graph_params & params) :
     ggml_tensor * concat = ggml_concat(ctx0, e_norm, h_norm, 0);
     cb(concat, "mtp_concat", il);
 
-    ggml_tensor * inpL = build_lora_mm(layer.nextn.eh_proj, concat);
+    ggml_tensor * inpL = build_lora_mm(layer.nextn.eh_proj, concat, layer.nextn.eh_proj_s);
     cb(inpL, "mtp_eh_proj", il);
 
     ggml_tensor * residual = inpL;

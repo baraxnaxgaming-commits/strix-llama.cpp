@@ -238,7 +238,7 @@ llama_model_mimo2::graph::graph(const llm_graph_params & params) : llm_graph_con
     res->t_embd = cur;
 
     // lm_head
-    cur = build_lora_mm(model.output, cur);
+    cur = build_lora_mm(model.output, cur, model.output_s);
 
     cb(cur, "result_output", -1);
     res->t_logits = cur;
@@ -297,7 +297,7 @@ llama_model_mimo2::graph_mtp::graph_mtp(const llm_graph_params & params)
     ggml_tensor * concat = ggml_concat(ctx0, e_norm, h_norm, /*dim=*/ 0);
     cb(concat, "mtp_concat", il);
 
-    ggml_tensor * cur = build_lora_mm(layer.nextn.eh_proj, concat);
+    ggml_tensor * cur = build_lora_mm(layer.nextn.eh_proj, concat, layer.nextn.eh_proj_s);
     cb(cur, "mtp_eh_proj", il);
 
     ggml_tensor * inpSA = cur;
@@ -305,7 +305,7 @@ llama_model_mimo2::graph_mtp::graph_mtp(const llm_graph_params & params)
     cur = build_norm(cur, layer.attn_norm, nullptr, LLM_NORM_RMS, il);
     cb(cur, "mtp_attn_norm", il);
 
-    ggml_tensor * qkv = build_lora_mm(layer.wqkv, cur);
+    ggml_tensor * qkv = build_lora_mm(layer.wqkv, cur, layer.wqkv_s);
     cb(qkv, "mtp_wqkv", il);
 
     const size_t row_k    = ggml_row_size(qkv->type, n_embd_head_k);
@@ -368,7 +368,7 @@ llama_model_mimo2::graph_mtp::graph_mtp(const llm_graph_params & params)
 
     ggml_tensor * head_w = layer.nextn.shared_head_head ? layer.nextn.shared_head_head : model.output;
     GGML_ASSERT(head_w && "MIMO2 MTP missing LM head fallback");
-    cur = build_lora_mm(head_w, cur);
+    cur = build_lora_mm(head_w, cur, head_s);
     cb(cur, "result_output", -1);
 
     res->t_logits = cur;

@@ -145,7 +145,7 @@ llama_model_llada_moe::graph::graph(const llm_graph_params & params) : llm_graph
     res->t_embd = cur;
 
     // lm_head
-    cur = build_lora_mm(model.output, cur);
+    cur = build_lora_mm(model.output, cur, model.output_s);
 
     cb(cur, "result_output", -1);
     res->t_logits = cur;

@@ -629,7 +629,7 @@ llama_model_dflash::graph_dsv4::graph_dsv4(const llm_graph_params & params) :
     cb(cur, "result_norm", -1);
 
     auto * output = get_lm_head(*this, model);
-    cur = build_lora_mm(output, cur);
+    cur = build_lora_mm(output, cur, output_s);
     cb(cur, "result_output", -1);
     res->t_logits = cur;
 
@@ -834,7 +834,7 @@ llama_model_dflash::graph_dsv41::graph_dsv41(const llm_graph_params & params) :
     cb(cur, "result_norm", -1);
 
     auto * output = get_lm_head(*this, model);
-    cur = build_lora_mm(output, cur);
+    cur = build_lora_mm(output, cur, output_s);
     cb(cur, "result_output", -1);
     res->t_logits = cur;
 
@@ -969,7 +969,7 @@ llama_model_dflash::graph_mistral_large4::graph_mistral_large4(const llm_graph_p
             out = build_lora_mm(layer.wv_b, ggml_permute(ctx0, out, 0, 2, 1, 3));
             out = ggml_cont_2d(ctx0, ggml_permute(ctx0, out, 0, 2, 1, 3), n_embd_head_v_mla*n_head, n_tokens);
 
-            cur = build_lora_mm(layer.wo, out);
+            cur = build_lora_mm(layer.wo, out, layer.wo_s);
             cb(cur, "attn_out", il);
         }
 
@@ -995,7 +995,7 @@ llama_model_dflash::graph_mistral_large4::graph_mistral_large4(const llm_graph_p
     res->t_embd = cur;
 
     auto * output = get_lm_head(*this, model);
-    ggml_tensor * logits = build_lora_mm(output, cur);
+    ggml_tensor * logits = build_lora_mm(output, cur, output_s);
 
     // softcap does not apply to the markov bias
     if (hparams.f_final_logit_softcapping) {

@@ -140,7 +140,7 @@ ggml_tensor * llama_model_hrm_text::graph::build_stack(llm_graph_input_attn_kv *
             cur = ggml_mul(ctx0, cur, gate);
             cb(cur, "attn_gated", s);
 
-            cur = build_lora_mm(layer.wo, cur);
+            cur = build_lora_mm(layer.wo, cur, layer.wo_s);
             cb(cur, "attn_out", s);
         }
 
@@ -210,7 +210,7 @@ llama_model_hrm_text::graph::graph(const llm_graph_params & params) :
     cb(cur, "result_norm", -1);
     res->t_embd = cur;
 
-    cur = build_lora_mm(model.output, cur);
+    cur = build_lora_mm(model.output, cur, model.output_s);
 
     cb(cur, "result_output", -1);
     res->t_logits = cur;

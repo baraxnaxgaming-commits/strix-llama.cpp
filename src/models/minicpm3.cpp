@@ -233,7 +233,7 @@ llama_model_minicpm3::graph::graph(const llm_graph_params & params) : llm_graph_
     cb(cur, "lmhead_scaling", -1);
 
     // lm_head
-    cur = build_lora_mm(model.output, cur);
+    cur = build_lora_mm(model.output, cur, model.output_s);
 
     cb(cur, "result_output", -1);
     res->t_logits = cur;

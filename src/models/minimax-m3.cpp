@@ -535,7 +535,7 @@ llama_model_minimax_m3::graph::graph(const llm_graph_params & params) : llm_grap
                 }
                 cb(cur, "kqv_out", il);
                 if (model.layers[il].wo) {
-                    cur = build_lora_mm(model.layers[il].wo, cur);
+                    cur = build_lora_mm(model.layers[il].wo, cur, model.layers[il].wo_s);
                 }
             }
         }
@@ -611,7 +611,7 @@ llama_model_minimax_m3::graph::graph(const llm_graph_params & params) : llm_grap
     res->t_embd = cur;
 
     // lm_head
-    cur = build_lora_mm(model.output, cur);
+    cur = build_lora_mm(model.output, cur, model.output_s);
     cb(cur, "result_output", -1);
     res->t_logits = cur;
 }

@@ -365,7 +365,7 @@ llama_model_dots3note::graph::graph(const llm_graph_params & params) :
 
                 cur = ggml_reshape_2d(ctx0, attn_3d, n_embd_head_v_mla * n_head_l, n_tokens);
 
-                cur = build_lora_mm(model.layers[il].wo, cur);
+                cur = build_lora_mm(model.layers[il].wo, cur, model.layers[il].wo_s);
                 cb(cur, "attn_output", il);
             }
         }

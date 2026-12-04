@@ -1026,7 +1026,6 @@ bool ggml_cuda_should_use_mmvf(const ggml_tensor * src0, int cc, int warp_size, 
     const ggml_type type = src0->type;
     const int64_t * src0_ne = src0->ne;
     const size_t * src0_nb = src0->nb;
-
     if (src0_ne[0] % 2 != 0) {
         return false;
     }
@@ -1134,4 +1133,10 @@ bool ggml_cuda_should_use_mmvf(const ggml_tensor * src0, int cc, int warp_size, 
         default:
             return false;
     }
+}
+
+// upstream 6-arg entry point (src1 type + mul_mat_id); the fork gate is validated on Strix and ignores both
+bool ggml_cuda_should_use_mmvf(const ggml_tensor * src0, ggml_type type_src1, int cc, int warp_size, int64_t ne11, bool mul_mat_id) {
+    (void)type_src1; (void)mul_mat_id;
+    return ggml_cuda_should_use_mmvf(src0, cc, warp_size, ne11);
 }

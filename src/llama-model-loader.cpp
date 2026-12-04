@@ -1894,7 +1894,9 @@ struct ggml_tensor * llama_model_loader::create_tensor(
             // the buffer type chosen for bf16 must take the f16 weight as well
             ggml_tensor t_f16 = t_meta;
             t_f16.type = GGML_TYPE_F16;
-            if (weight_buft_supported(hparams, &t_f16, op, buft, dev)) {
+            const std::string probe_scale_name = LLM_TN_IMPL(tn.arch, tn.tensor, "scale", tn.bid, tn.xid).str();
+            const ggml_tensor * probe_scale_meta = get_tensor_meta(probe_scale_name.c_str());
+            if (weight_buft_supported(hparams, &t_f16, probe_scale_meta, op, buft, dev)) {
                 t_meta.type = GGML_TYPE_F16;   // same element size: ne/nb and the byte size are unchanged
                 f16_from_bf16.insert(tn.str());
             }

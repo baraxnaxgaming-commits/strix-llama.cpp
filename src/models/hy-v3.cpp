@@ -355,6 +355,10 @@ llama_model_hy_v3::graph_mtp::graph_mtp(const llm_graph_params & params)
 
     ggml_tensor * head_w = layer.nextn.shared_head_head ? layer.nextn.shared_head_head : model.output;
     GGML_ASSERT(head_w && "HY_V3 MTP: missing LM head (nextn.shared_head_head or model.output)");
+    ggml_tensor * head_s = layer.nextn.shared_head_head
+            ? layer.nextn.shared_head_head_s
+            : model.output_s;
+
     cur = build_lora_mm(head_w, cur, head_s);
     cb(cur, "result_output", -1);
 

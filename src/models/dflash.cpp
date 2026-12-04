@@ -268,15 +268,15 @@ ggml_tensor * llama_model_dflash::get_tok_embd(const llm_graph_context & g, cons
 }
 
 // lm_head from the target model (shared via ctx_other) when the draft has none
-ggml_tensor * llama_model_dflash::get_lm_head(const llm_graph_context & g, const llama_model & model) {
+std::pair<ggml_tensor *, ggml_tensor *> llama_model_dflash::get_lm_head(const llm_graph_context & g, const llama_model & model) {
     if (model.output) {
-        return model.output;
+        return { model.output, model.output_s };
     }
     GGML_ASSERT(g.cparams.ctx_other != nullptr);
     const auto * model_other = llama_get_model(g.cparams.ctx_other);
 
     GGML_ASSERT(model_other->output != nullptr && "DFlash draft requires the target model's output projection");
-    return model_other->output;
+    return { model_other->output, model_other->output_s };
 }
 
 // DFlash decoder, dual-mode by batch type:
@@ -559,7 +559,7 @@ ggml_tensor * llama_model_dflash::graph_base::build_layers(ggml_tensor * inp_tok
 }
 
 ggml_tensor * llama_model_dflash::graph_base::build_logits(ggml_tensor * cur) {
-    auto * output = get_lm_head(*this, model);
+    const auto [output, output_s] = get_lm_head(*this, model);
     cur = build_lora_mm(output, cur, output_s);
 
     // a padded lm head (e.g. shared from the target): drop the rows past the vocabulary

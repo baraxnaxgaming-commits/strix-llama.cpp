@@ -146,6 +146,10 @@ llama_model_nemotron_h_moe::graph_mtp::graph_mtp(const llm_graph_params & params
     // LM head
     ggml_tensor * head_w = layer.nextn.shared_head_head ? layer.nextn.shared_head_head : model.output;
     GGML_ASSERT(head_w != nullptr && "NEMOTRON_H_MOE MTP requires an output projection");
+    ggml_tensor * head_s = layer.nextn.shared_head_head
+            ? layer.nextn.shared_head_head_s
+            : model.output_s;
+
     cur = build_lora_mm(head_w, cur, head_s);
     cb(cur, "result_output", -1);
 

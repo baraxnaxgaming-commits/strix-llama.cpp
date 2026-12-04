@@ -402,6 +402,10 @@ llama_model_deepseek2::graph_mtp::graph_mtp(const llm_graph_params & params) :
             ? layer.nextn.shared_head_head
             : model.output;
 
+    ggml_tensor * head_s = layer.nextn.shared_head_head
+            ? layer.nextn.shared_head_head_s
+            : model.output_s;
+
     GGML_ASSERT(head_w && "GLM4 MTP: missing LM head (nextn.shared_head_head or model.output)");
 
     cur = build_lora_mm(head_w, cur, head_s);

@@ -1267,26 +1267,6 @@ static size_t llama_tensor_quantize_impl(ggml_type new_type,
 }
 
 // Returns tensor type overrides that meet a global file size or bpw target
-static std::unordered_map<std::string, ggml_type> target_bpw_type(
-    llama_model_loader & ml,
-    quantize_state_impl & qs,
-    const std::vector<const llama_model_loader::llama_tensor_weight *> & tensors,
-    const std::map<int, std::string> & mapped,
-    const std::unordered_map<std::string, std::vector<float>> * values_data,
-    const std::unordered_map<std::string, std::vector<float>> * activations_data,
-    const std::unordered_map<std::string, std::vector<float>> * statistics_data,
-    const std::vector<std::string> * stats_schema,
-    const std::unordered_map<std::string, ggml_type> * locked_tensors,
-    int nthread
-) {
-    bool interrupted = false;
-    std::mutex interrupt_mutex;
-    auto poll_interrupt = [&]() {
-        if (!qs.params->abort_callback) { return false; }
-        std::lock_guard<std::mutex> lock(interrupt_mutex);
-        if (!interrupted) { interrupted = qs.params->abort_callback(qs.params->abort_callback_data); }
-        return interrupted;
-    };
 static bool llama_tensor_allows_requantize_to_rocmfp4(const ggml_type src_type, const ggml_type dst_type) {
     // ROCmFP4 targets are permitted to requantize (without the global
     // --allow-requantize flag) from a small set of well-behaved 4-bit sources:
@@ -1317,6 +1297,66 @@ static bool llama_tensor_allows_requantize_to_rocmfp4(const ggml_type src_type, 
 //
 // imatrix requirement check
 //
+ggml_type llama_ftype_get_default_type(llama_ftype ftype) {
+    switch (ftype) {
+        case LLAMA_FTYPE_MOSTLY_Q4_0: return GGML_TYPE_Q4_0;
+        case LLAMA_FTYPE_MOSTLY_Q4_0_ROCMFP4: return GGML_TYPE_Q4_0_ROCMFP4;
+        case LLAMA_FTYPE_MOSTLY_Q4_0_ROCMFP4_LEAN: return GGML_TYPE_Q4_0_ROCMFP4;
+        case LLAMA_FTYPE_MOSTLY_Q4_0_ROCMFP4_COHERENT: return GGML_TYPE_Q4_0_ROCMFP4;
+        case LLAMA_FTYPE_MOSTLY_Q4_0_ROCMFP4_FAST: return GGML_TYPE_Q4_0_ROCMFP4_FAST;
+        case LLAMA_FTYPE_MOSTLY_Q4_0_ROCMFP4_FAST_COHERENT: return GGML_TYPE_Q4_0_ROCMFP4_FAST;
+        case LLAMA_FTYPE_MOSTLY_Q4_0_ROCMFP4_STRIX: return GGML_TYPE_Q4_0_ROCMFP4_FAST;
+        case LLAMA_FTYPE_MOSTLY_Q4_0_ROCMFP4_STRIX_LEAN: return GGML_TYPE_Q4_0_ROCMFP4_FAST;
+        case LLAMA_FTYPE_MOSTLY_Q3_0_ROCMFPX: return GGML_TYPE_Q3_0_ROCMFPX;
+        case LLAMA_FTYPE_MOSTLY_Q2_0_ROCMFPX: return GGML_TYPE_Q2_0_ROCMFPX;
+        case LLAMA_FTYPE_MOSTLY_Q6_0_ROCMFPX: return GGML_TYPE_Q6_0_ROCMFPX;
+        case LLAMA_FTYPE_MOSTLY_Q6_0_ROCMFPX_LEAN: return GGML_TYPE_Q6_0_ROCMFPX;
+        case LLAMA_FTYPE_MOSTLY_Q8_0_ROCMFPX: return GGML_TYPE_Q8_0_ROCMFPX;
+        case LLAMA_FTYPE_MOSTLY_Q3_0_ROCMFPX_AGENT: return GGML_TYPE_Q3_0_ROCMFPX;
+        case LLAMA_FTYPE_MOSTLY_Q6_0_ROCMFPX_AGENT: return GGML_TYPE_Q6_0_ROCMFPX;
+        case LLAMA_FTYPE_MOSTLY_Q6_0_ROCMFPX_AGENT_LEAN: return GGML_TYPE_Q6_0_ROCMFPX;
+        case LLAMA_FTYPE_MOSTLY_Q8_0_ROCMFPX_AGENT: return GGML_TYPE_Q8_0_ROCMFPX;
+        case LLAMA_FTYPE_MOSTLY_Q4_1: return GGML_TYPE_Q4_1;
+        case LLAMA_FTYPE_MOSTLY_Q5_0: return GGML_TYPE_Q5_0;
+        case LLAMA_FTYPE_MOSTLY_Q5_1: return GGML_TYPE_Q5_1;
+        case LLAMA_FTYPE_MOSTLY_Q8_0: return GGML_TYPE_Q8_0;
+        case LLAMA_FTYPE_MOSTLY_F16:  return GGML_TYPE_F16;
+        case LLAMA_FTYPE_MOSTLY_BF16: return GGML_TYPE_BF16;
+        case LLAMA_FTYPE_ALL_F32:     return GGML_TYPE_F32;
+        case LLAMA_FTYPE_MOSTLY_Q1_0: return GGML_TYPE_Q1_0;
+        case LLAMA_FTYPE_MOSTLY_Q2_0: return GGML_TYPE_Q2_0;
+        case LLAMA_FTYPE_MOSTLY_PTQ1_0: return GGML_TYPE_PTQ1_0;
+        case LLAMA_FTYPE_MOSTLY_TQ2_T:  return GGML_TYPE_TQ2_T;
+        case LLAMA_FTYPE_MOSTLY_TQK6:  return GGML_TYPE_TQK6;
+        case LLAMA_FTYPE_MOSTLY_TQK7:  return GGML_TYPE_TQK7;
+        case LLAMA_FTYPE_MOSTLY_TQP5:  return GGML_TYPE_TQP5;
+        case LLAMA_FTYPE_MOSTLY_TQP6:  return GGML_TYPE_TQP6;
+        case LLAMA_FTYPE_MOSTLY_TQP7:  return GGML_TYPE_TQP7;
+
+        default: return GGML_TYPE_COUNT;
+    }
+}
+
+static std::unordered_map<std::string, ggml_type> target_bpw_type(
+    llama_model_loader & ml,
+    quantize_state_impl & qs,
+    const std::vector<const llama_model_loader::llama_tensor_weight *> & tensors,
+    const std::map<int, std::string> & mapped,
+    const std::unordered_map<std::string, std::vector<float>> * values_data,
+    const std::unordered_map<std::string, std::vector<float>> * activations_data,
+    const std::unordered_map<std::string, std::vector<float>> * statistics_data,
+    const std::vector<std::string> * stats_schema,
+    const std::unordered_map<std::string, ggml_type> * locked_tensors,
+    int nthread
+) {
+    bool interrupted = false;
+    std::mutex interrupt_mutex;
+    auto poll_interrupt = [&]() {
+        if (!qs.params->abort_callback) { return false; }
+        std::lock_guard<std::mutex> lock(interrupt_mutex);
+        if (!interrupted) { interrupted = qs.params->abort_callback(qs.params->abort_callback_data); }
+        return interrupted;
+    };
 
     // GGML_TYPE scores
     struct type_scores {
@@ -1363,41 +1403,6 @@ static bool llama_tensor_allows_requantize_to_rocmfp4(const ggml_type src_type, 
         GGML_TYPE_F16,
         GGML_TYPE_BF16,
     };
-ggml_type llama_ftype_get_default_type(llama_ftype ftype) {
-    switch (ftype) {
-        case LLAMA_FTYPE_MOSTLY_Q4_0: return GGML_TYPE_Q4_0;
-        case LLAMA_FTYPE_MOSTLY_Q4_0_ROCMFP4: return GGML_TYPE_Q4_0_ROCMFP4;
-        case LLAMA_FTYPE_MOSTLY_Q4_0_ROCMFP4_LEAN: return GGML_TYPE_Q4_0_ROCMFP4;
-        case LLAMA_FTYPE_MOSTLY_Q4_0_ROCMFP4_COHERENT: return GGML_TYPE_Q4_0_ROCMFP4;
-        case LLAMA_FTYPE_MOSTLY_Q4_0_ROCMFP4_FAST: return GGML_TYPE_Q4_0_ROCMFP4_FAST;
-        case LLAMA_FTYPE_MOSTLY_Q4_0_ROCMFP4_FAST_COHERENT: return GGML_TYPE_Q4_0_ROCMFP4_FAST;
-        case LLAMA_FTYPE_MOSTLY_Q4_0_ROCMFP4_STRIX: return GGML_TYPE_Q4_0_ROCMFP4_FAST;
-        case LLAMA_FTYPE_MOSTLY_Q4_0_ROCMFP4_STRIX_LEAN: return GGML_TYPE_Q4_0_ROCMFP4_FAST;
-        case LLAMA_FTYPE_MOSTLY_Q3_0_ROCMFPX: return GGML_TYPE_Q3_0_ROCMFPX;
-        case LLAMA_FTYPE_MOSTLY_Q2_0_ROCMFPX: return GGML_TYPE_Q2_0_ROCMFPX;
-        case LLAMA_FTYPE_MOSTLY_Q6_0_ROCMFPX: return GGML_TYPE_Q6_0_ROCMFPX;
-        case LLAMA_FTYPE_MOSTLY_Q6_0_ROCMFPX_LEAN: return GGML_TYPE_Q6_0_ROCMFPX;
-        case LLAMA_FTYPE_MOSTLY_Q8_0_ROCMFPX: return GGML_TYPE_Q8_0_ROCMFPX;
-        case LLAMA_FTYPE_MOSTLY_Q3_0_ROCMFPX_AGENT: return GGML_TYPE_Q3_0_ROCMFPX;
-        case LLAMA_FTYPE_MOSTLY_Q6_0_ROCMFPX_AGENT: return GGML_TYPE_Q6_0_ROCMFPX;
-        case LLAMA_FTYPE_MOSTLY_Q6_0_ROCMFPX_AGENT_LEAN: return GGML_TYPE_Q6_0_ROCMFPX;
-        case LLAMA_FTYPE_MOSTLY_Q8_0_ROCMFPX_AGENT: return GGML_TYPE_Q8_0_ROCMFPX;
-        case LLAMA_FTYPE_MOSTLY_Q4_1: return GGML_TYPE_Q4_1;
-        case LLAMA_FTYPE_MOSTLY_Q5_0: return GGML_TYPE_Q5_0;
-        case LLAMA_FTYPE_MOSTLY_Q5_1: return GGML_TYPE_Q5_1;
-        case LLAMA_FTYPE_MOSTLY_Q8_0: return GGML_TYPE_Q8_0;
-        case LLAMA_FTYPE_MOSTLY_F16:  return GGML_TYPE_F16;
-        case LLAMA_FTYPE_MOSTLY_BF16: return GGML_TYPE_BF16;
-        case LLAMA_FTYPE_ALL_F32:     return GGML_TYPE_F32;
-        case LLAMA_FTYPE_MOSTLY_Q1_0: return GGML_TYPE_Q1_0;
-        case LLAMA_FTYPE_MOSTLY_Q2_0: return GGML_TYPE_Q2_0;
-        case LLAMA_FTYPE_MOSTLY_PTQ1_0: return GGML_TYPE_PTQ1_0;
-        case LLAMA_FTYPE_MOSTLY_TQ2_T:  return GGML_TYPE_TQ2_T;
-        case LLAMA_FTYPE_MOSTLY_TQK6:  return GGML_TYPE_TQK6;
-        case LLAMA_FTYPE_MOSTLY_TQK7:  return GGML_TYPE_TQK7;
-        case LLAMA_FTYPE_MOSTLY_TQP5:  return GGML_TYPE_TQP5;
-        case LLAMA_FTYPE_MOSTLY_TQP6:  return GGML_TYPE_TQP6;
-        case LLAMA_FTYPE_MOSTLY_TQP7:  return GGML_TYPE_TQP7;
 
     static constexpr double EPSILON = 1e-12;
     static constexpr double LQ_INFINITE = std::numeric_limits<double>::infinity();

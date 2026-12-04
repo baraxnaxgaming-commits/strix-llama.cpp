@@ -483,7 +483,10 @@ ggml_tensor * llama_model_inkling2::graph::build_layer(int il, int ip, ggml_tens
             LLAMA_EXPERT_GATING_FUNC_TYPE_SIGMOID,
             il,
             nullptr,
-            layer.ffn_gate_up_exps);
+            layer.ffn_gate_up_exps,
+            layer.ffn_up_exps_s,
+            layer.ffn_gate_exps_s,
+            layer.ffn_down_exps_s);
 
     cur = convolve(cur, layer.ffn_post_conv, nullptr, state, history, recr, 2*n_embd_k_gqa + n_embd);
     cb(cur, "ffn_out", il);
@@ -496,10 +499,7 @@ ggml_tensor * llama_model_inkling2::graph::build_layer(int il, int ip, ggml_tens
 }
 
 void llama_model_inkling2::graph::build_output(ggml_tensor * cur, const std::vector<ggml_tensor *> & blocks) {
-    G,
-            layer.ffn_up_exps_s,
-            layer.ffn_gate_exps_s,
-            layer.ffn_down_exps_sGML_ASSERT(model.output_res_query->ne[1] == 1);
+    GGML_ASSERT(model.output_res_query->ne[1] == 1);
     cur = mix_split(blocks, cur, model.output_res_query)[0];
     cur = build_norm(cur, model.output_norm, nullptr, LLM_NORM_RMS, -1);
 

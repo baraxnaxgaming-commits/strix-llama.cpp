@@ -168,7 +168,10 @@ llama_model_hy_v3::graph::graph(const llm_graph_params & params) : llm_graph_con
                     hparams.expert_weights_scale,
                     (llama_expert_gating_func_type) hparams.expert_gating_func,
                     il,
-                    nullptr, model.layers[il].ffn_gate_up_exps);
+                    nullptr, model.layers[il].ffn_gate_up_exps,
+            model.layers[il].ffn_up_exps_s,
+            model.layers[il].ffn_gate_exps_s,
+            model.layers[il].ffn_down_exps_s);
             cb(moe_out, "ffn_moe_out", il);
 
             // shared expert (always active, no gate)
@@ -184,10 +187,7 @@ llama_model_hy_v3::graph::graph(const llm_graph_params & params) : llm_graph_con
             cb(cur, "ffn_out", il);
         }
 
-        cu,
-            model.layers[il].ffn_up_exps_s,
-            model.layers[il].ffn_gate_exps_s,
-            model.layers[il].ffn_down_exps_sr = ggml_add(ctx0, cur, ffn_inp);
+        cur = ggml_add(ctx0, cur, ffn_inp);
         cur = build_cvec(cur, il);
         cb(cur, "l_out", il);
 
@@ -323,7 +323,10 @@ llama_model_hy_v3::graph_mtp::graph_mtp(const llm_graph_params & params)
                 hparams.expert_weights_scale,
                 (llama_expert_gating_func_type) hparams.expert_gating_func,
                 il,
-                nullptr, layer.ffn_gate_up_exps);
+                nullptr, layer.ffn_gate_up_exps,
+            layer.ffn_up_exps_s,
+            layer.ffn_gate_exps_s,
+            layer.ffn_down_exps_s);
         cb(moe_out, "mtp_ffn_moe_out", il);
 
         ggml_tensor * sh_out = build_ffn(cur,
@@ -338,10 +341,7 @@ llama_model_hy_v3::graph_mtp::graph_mtp(const llm_graph_params & params)
         cb(cur, "mtp_ffn_out", il);
     }
 
-    cur = ggml_add(ctx0, c,
-            layer.ffn_up_exps_s,
-            layer.ffn_gate_exps_s,
-            layer.ffn_down_exps_sur, ffn_inp);
+    cur = ggml_add(ctx0, cur, ffn_inp);
     cb(cur, "mtp_post_ffn", il);
 
     // final_layernorm applied after the decoder block, before the shared head.

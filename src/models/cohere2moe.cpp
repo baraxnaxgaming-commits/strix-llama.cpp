@@ -226,7 +226,10 @@ llama_model_cohere2moe::graph::graph(const llm_graph_params & params) : llm_grap
                     hparams.expert_weights_scale,
                     (llama_expert_gating_func_type) hparams.expert_gating_func,
                     il,
-                    nullptr, layer.ffn_gate_up_exps);
+                    nullptr, layer.ffn_gate_up_exps,
+            layer.ffn_up_exps_s,
+            layer.ffn_gate_exps_s,
+            layer.ffn_down_exps_s);
             cb(cur, "ffn_moe_out", il);
 
             if (layer.ffn_up_shexp) {
@@ -238,10 +241,7 @@ llama_model_cohere2moe::graph::graph(const llm_graph_params & params) : llm_grap
                 cb(ffn_shexp, "ffn_shexp", il);
 
                 cur = ggml_add(ctx0, cur, ffn_shexp);
-             ,
-            layer.ffn_up_exps_s,
-            layer.ffn_gate_exps_s,
-            layer.ffn_down_exps_s   cur = ggml_scale(ctx0, cur, 0.5f);
+                cur = ggml_scale(ctx0, cur, 0.5f);
                 cb(cur, "ffn_out", il);
             }
         }
@@ -371,7 +371,10 @@ llama_model_cohere2moe::graph_mtp::graph_mtp(const llm_graph_params & params) : 
             hparams.expert_weights_scale,
             (llama_expert_gating_func_type) hparams.expert_gating_func,
             il,
-            nullptr, layer.ffn_gate_up_exps);
+            nullptr, layer.ffn_gate_up_exps,
+            layer.ffn_up_exps_s,
+            layer.ffn_gate_exps_s,
+            layer.ffn_down_exps_s);
     cb(cur, "mtp_ffn_moe_out", il);
 
     if (layer.ffn_up_shexp) {
@@ -382,10 +385,7 @@ llama_model_cohere2moe::graph_mtp::graph_mtp(const llm_graph_params & params) : 
                 nullptr, LLM_FFN_SILU, LLM_FFN_PAR, il);
         cb(ffn_shexp, "mtp_ffn_shexp", il);
 
-        cur = ggml_add(ctx0, cur, f,
-            layer.ffn_up_exps_s,
-            layer.ffn_gate_exps_s,
-            layer.ffn_down_exps_sfn_shexp);
+        cur = ggml_add(ctx0, cur, ffn_shexp);
         cur = ggml_scale(ctx0, cur, 0.5f);
         cb(cur, "mtp_ffn_out", il);
     }

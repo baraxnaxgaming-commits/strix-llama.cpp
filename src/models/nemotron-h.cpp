@@ -315,7 +315,7 @@ ggml_tensor * llama_model_nemotron_h::graph::build_ffn_layer(ggml_tensor * cur, 
                     il,
 router_logits, nullptr,
                     model.layers[il].ffn_up_exps_s,
-                    nullptr, // no gate,
+                    nullptr,  // no gate
                     model.layers[il].ffn_down_exps_s);
         cb(moe_out, "ffn_moe_out", il);
 

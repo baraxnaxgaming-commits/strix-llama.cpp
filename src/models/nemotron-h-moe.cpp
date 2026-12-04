@@ -120,7 +120,7 @@ llama_model_nemotron_h_moe::graph_mtp::graph_mtp(const llm_graph_params & params
                 il,
 router_logits, nullptr,
                 layer.ffn_up_exps_s,
-                nullptr, // no gate,
+                nullptr,  // no gate
                 layer.ffn_down_exps_s);
         cb(moe_out, "mtp_ffn_moe_out", il);
 

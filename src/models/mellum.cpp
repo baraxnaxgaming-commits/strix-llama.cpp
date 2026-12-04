@@ -199,7 +199,11 @@ llama_model_mellum::graph<iswa>::graph(const llm_graph_params & params) : llm_gr
                     LLM_FFN_SILU, hparams.expert_weights_norm,
                     hparams.expert_weights_scale,
                     (llama_expert_gating_func_type) hparams.expert_gating_func,
-                    il);
+                    il,
+                    nullptr, nullptr,
+                    model.layers[il].ffn_up_exps_s,
+                    model.layers[il].ffn_gate_exps_s,
+                    model.layers[il].ffn_down_exps_s);
         cb(moe_out, "ffn_moe_out", il);
         cur = moe_out;
 
@@ -219,11 +223,7 @@ llama_model_mellum::graph<iswa>::graph(const llm_graph_params & params) : llm_gr
             LLM_NORM_RMS, -1);
 
     // post-norm hidden state feeds both the LM head and the MTP head
-    cb(cur, "h_nextn", ,
-                    nullptr, nullptr,
-                    model.layers[il].ffn_up_exps_s,
-                    model.layers[il].ffn_gate_exps_s,
-                    model.layers[il].ffn_down_exps_s-1);
+    cb(cur, "h_nextn", -1);
     res->t_h_nextn = cur;
 
     if (crop_after_nextn(inp_out_ids)) {
@@ -351,7 +351,11 @@ llama_model_mellum::graph_mtp<iswa>::graph_mtp(const llm_graph_params & params) 
             LLM_FFN_SILU, hparams.expert_weights_norm,
             hparams.expert_weights_scale,
             (llama_expert_gating_func_type) hparams.expert_gating_func,
-            il);
+            il,
+                    nullptr, nullptr,
+                    layer.ffn_up_exps_s,
+                    layer.ffn_gate_exps_s,
+                    layer.ffn_down_exps_s);
     cb(cur, "mtp_ffn_moe_out", il);
 
     cur = ggml_add(ctx0, cur, ffn_inp);
@@ -365,11 +369,7 @@ llama_model_mellum::graph_mtp<iswa>::graph_mtp(const llm_graph_params & params) 
     cur = ggml_get_rows(ctx0, cur, inp_out_ids);
     cb(cur, "mtp_shared_head_norm", -1);
 
-    cur = build_,
-                    nullptr, nullptr,
-                    layer.ffn_up_exps_s,
-                    layer.ffn_gate_exps_s,
-                    layer.ffn_down_exps_slora_mm(model.output, cur, model.output_s);
+    cur = build_lora_mm(model.output, cur, model.output_s);
 
     cb(cur, "result_output", -1);
     res->t_logits = cur;

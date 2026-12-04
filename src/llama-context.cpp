@@ -360,6 +360,9 @@ llama_context::llama_context(
         cparams.auto_fa    = false;
     }
 
+    cparams.fused_lid = true;
+    cparams.auto_flid = false;
+
     cparams.fused_dsv4_hc_pre  = true;
     cparams.fused_dsv4_hc_norm_f16 = true;
     cparams.fused_dsv4_hc_gate_f16 = false;   // default off (A/B: +1.4% at depth 0, -3.1% at depth 8k); LLAMA_HC_GATE_F16=1 opts in
@@ -824,6 +827,12 @@ void llama_context::resolve_fused_ops(const llama_memory_context_i * mctx, uint3
         cparams.fused_kv_rows = cparams.flash_attn;
         resolve(llm_fused_op_flash_attn_kv_rows_probe, cparams.fused_kv_rows);
         cparams.auto_fkvr = false;
+    }
+
+    if (cparams.auto_flid) {
+        LLAMA_LOG_INFO("%s: resolving fused Lightning Indexer support:\n", func);
+        resolve(llm_fused_op_lid_probe, cparams.fused_lid);
+        cparams.auto_flid = false;
     }
 
     if (cparams.auto_fhc) {

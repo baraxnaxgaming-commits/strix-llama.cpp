@@ -118,7 +118,10 @@ llama_model_nemotron_h_moe::graph_mtp::graph_mtp(const llm_graph_params & params
                 hparams.expert_weights_scale,
                 LLAMA_EXPERT_GATING_FUNC_TYPE_SIGMOID,
                 il,
-                router_logits);
+router_logits, nullptr,
+                layer.ffn_up_exps_s,
+                nullptr, // no gate,
+                layer.ffn_down_exps_s);
         cb(moe_out, "mtp_ffn_moe_out", il);
 
         if (layer.ffn_latent_up) {

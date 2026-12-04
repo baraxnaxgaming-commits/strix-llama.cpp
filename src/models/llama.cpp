@@ -219,7 +219,11 @@ llama_model_llama::graph<embed>::graph(const llm_graph_params & params) : llm_gr
     cb(cur, "result_norm", -1);
     res->t_embd = cur;
 
-    if constexpr (!embed) {
+    if con,
+                    nullptr, nullptr,
+                    model.layers[il].ffn_up_exps_s,
+                    model.layers[il].ffn_gate_exps_s,
+                    model.layers[il].ffn_down_exps_sstexpr (!embed) {
         // lm_head
         cur = build_lora_mm(model.output, cur, model.output_s);
 

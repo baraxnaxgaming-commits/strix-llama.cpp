@@ -396,7 +396,10 @@ llama_model_deepseek32::graph::graph(const llm_graph_params & params) :
                         NULL, LLM_FFN_SILU, LLM_FFN_PAR, il);
                 cb(ffn_shexp, "ffn_shexp", il);
 
-                cur = ggml_add(ctx0, moe_out, ffn_shexp);
+                cur = ggml_add(ctx0, moe,
+            model.layers[il].ffn_up_exps_s,
+            model.layers[il].ffn_gate_exps_s,
+            model.layers[il].ffn_down_exps_s_out, ffn_shexp);
                 cb(cur, "ffn_out", il);
             }
         }
@@ -633,7 +636,10 @@ llama_model_deepseek32::graph_mtp::graph_mtp(const llm_graph_params & params)
             NULL, LLM_FFN_SILU, LLM_FFN_PAR, il);
     cb(ffn_shexp, "mtp_ffn_shexp", il);
 
-    cur = ggml_add(ctx0, moe_out, ffn_shexp);
+    cur = ggml_add(ctx0, moe_out, ff,
+            layer.ffn_up_exps_s,
+            layer.ffn_gate_exps_s,
+            layer.ffn_down_exps_sn_shexp);
     cb(cur, "mtp_ffn_out", il);
 
     cur = ggml_add(ctx0, cur, ffn_inp);

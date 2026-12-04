@@ -1555,96 +1555,6 @@ void llm_graph_input_mem_hybrid_iswa_rel::set_input(const llama_ubatch * ubatch)
     }
 
     if (self_rel_pos->buffer) {
-        attn_ctx->get_base()->set_input_relative_pos(self_rel_pos, ubatch, extent);
-    }
-
-    // swa tensors may not be allocated if there are no SWA attention layers
-    if (inp_attn->self_k_idxs_swa && inp_attn->self_k_idxs_swa->buffer) {
-        attn_ctx->get_swa()->set_input_k_idxs(inp_attn->self_k_idxs_swa, ubatch);
-        attn_ctx->get_swa()->set_input_v_idxs(inp_attn->self_v_idxs_swa, ubatch);
-    }
-
-    if (inp_attn->self_attn_mask_swa.raw && inp_attn->self_attn_mask_swa.raw->buffer) {
-        attn_ctx->get_swa()->set_input_attn_mask(inp_attn->self_attn_mask_swa, ubatch, cparams.causal_attn);
-    }
-
-    if (self_rel_pos_swa->buffer) {
-        attn_ctx->get_swa()->set_input_relative_pos(self_rel_pos_swa, ubatch, extent_swa);
-    }
-
-    const int64_t n_rs = mctx->get_recr()->get_n_rs();
-
-    if (inp_rs->s_copy) {
-        GGML_ASSERT(ggml_backend_buffer_is_host(inp_rs->s_copy->buffer));
-        int32_t * data = (int32_t *) inp_rs->s_copy->data;
-
-        // assuming copy destinations ALWAYS happen ONLY on the cells between head and head+n
-        for (uint32_t i = 0; i < n_rs; ++i) {
-            data[i] = mctx->get_recr()->s_copy(i);
-        }
-    }
-
-    inp_rs->set_input_rep(mctx->get_recr(), ubatch);
-}
-
-bool llm_graph_input_mem_hybrid_iswa_rel::can_reuse(const llm_graph_params & params) {
-    const auto * mctx = static_cast<const llama_memory_hybrid_iswa_context *>(params.mctx);
-
-    this->mctx = mctx;
-
-    bool res = true;
-
-    const auto * attn_ctx = mctx->get_attn();
-
-    // the masks are always dense, see build_inp_mem_hybrid_iswa_rel()
-
-    // base tensors may not be allocated if there are no non-SWA attention layers
-    if (inp_attn->self_k_idxs && inp_attn->self_k_idxs->buffer) {
-        res &= inp_attn->self_k_idxs->ne[0] == params.ubatch.n_tokens;
-    }
-
-    res &= can_reuse_kq_mask(inp_attn->self_attn_mask.raw, attn_ctx->get_base(), params.ubatch, params.cparams);
-
-    res &= self_rel_pos->ne[0] == attn_ctx->get_base()->get_n_kv();
-    res &= self_rel_pos->ne[1] == params.ubatch.n_tokens;
-
-    // swa tensors may not be allocated if there are no SWA attention layers
-    if (inp_attn->self_k_idxs_swa && inp_attn->self_k_idxs_swa->buffer) {
-        res &= inp_attn->self_k_idxs_swa->ne[0] == params.ubatch.n_tokens;
-    }
-
-    res &= can_reuse_kq_mask(inp_attn->self_attn_mask_swa.raw, attn_ctx->get_swa(), params.ubatch, params.cparams);
-
-    res &= self_rel_pos_swa->ne[0] == attn_ctx->get_swa()->get_n_kv();
-    res &= self_rel_pos_swa->ne[1] == params.ubatch.n_tokens;
-
-    res &= inp_rs->s_copy->ne[0] == mctx->get_recr()->get_n_rs();
-
-    res &= inp_rs->s_copy_main->ne[0] == params.ubatch.n_seqs;
-
-    res &= inp_rs->head == mctx->get_recr()->get_head();
-    res &= inp_rs->rs_z == mctx->get_recr()->get_rs_z();
-    res &= inp_rs->rs_in_place == mctx->get_recr()->get_rs_in_place();
-
-    res &= inp_rs->s_copy_main_identity == mctx->get_recr()->is_s_copy_main_identity(params.ubatch.n_seqs);
-
-    return res;
-}
-
-void llm_graph_input_mem_hybrid_iswa_rel::set_input(const llama_ubatch * ubatch) {
-    const auto * attn_ctx = mctx->get_attn();
-
-    // base tensors may not be allocated if there are no non-SWA attention layers
-    if (inp_attn->self_k_idxs && inp_attn->self_k_idxs->buffer) {
-        attn_ctx->get_base()->set_input_k_idxs(inp_attn->self_k_idxs, ubatch);
-        attn_ctx->get_base()->set_input_v_idxs(inp_attn->self_v_idxs, ubatch);
-    }
-
-    if (inp_attn->self_attn_mask.raw && inp_attn->self_attn_mask.raw->buffer) {
-        attn_ctx->get_base()->set_input_attn_mask(inp_attn->self_attn_mask, ubatch, cparams.causal_attn);
-    }
-
-    if (self_rel_pos->buffer) {
         attn_ctx->get_base()->set_input_relative_pos(self_rel_pos, inp_attn->self_attn_mask.rows, ubatch, extent);
     }
 
@@ -1661,6 +1571,8 @@ void llm_graph_input_mem_hybrid_iswa_rel::set_input(const llama_ubatch * ubatch)
     if (self_rel_pos_swa->buffer) {
         attn_ctx->get_swa()->set_input_relative_pos(self_rel_pos_swa, inp_attn->self_attn_mask_swa.rows, ubatch, extent_swa);
     }
+
+    inp_rs->set_input_rep(mctx->get_recr(), ubatch);
 
     const int64_t n_rs = mctx->get_recr()->get_n_rs();
 
@@ -1704,6 +1616,10 @@ bool llm_graph_input_mem_hybrid_iswa_rel::can_reuse(const llm_graph_params & par
 
     res &= self_rel_pos_swa->ne[0] == (inp_attn->self_attn_mask_swa.rows ?
             attn_ctx->get_swa()->get_n_kv_rows() : attn_ctx->get_swa()->get_n_kv());
+
+    res &= inp_rs->rs_in_place == mctx->get_recr()->get_rs_in_place();
+
+    res &= inp_rs->s_copy_main_identity == mctx->get_recr()->is_s_copy_main_identity(params.ubatch.n_seqs);
     res &= self_rel_pos_swa->ne[1] == params.ubatch.n_tokens;
 
     res &= inp_rs->s_copy->ne[0] == mctx->get_recr()->get_n_rs();
@@ -1951,8 +1867,6 @@ llm_graph_context::llm_graph_context(const llm_graph_params & params) :
     mctx             (params.mctx),
     cross            (params.cross),
     moe_cache        (params.moe_cache),
-    hdmd             (model.hdmd.rot.empty() ? nullptr : &model.hdmd),
-    prec_policy      (params.prec_policy),
     hdmd             (params.hdmd),
     exl3             (params.exl3),
     layer_inp_dev    (params.layer_inp_dev),
@@ -2128,11 +2042,9 @@ ggml_tensor * llm_graph_context::build_lora_mm(
 
             // same precision as the full head, the policy is keyed on w and not on the views of it
             const auto set_prec = [&](ggml_tensor * t) {
-                if (prec_policy != nullptr) {
-                    const auto p = prec_policy->prec_src1.find(w);
-                    if (p != prec_policy->prec_src1.end()) {
-                        ggml_prec_set_src(t, p->second, 1);
-                    }
+                const auto p = prec_policy.prec_src1.find(w);
+                if (p != prec_policy.prec_src1.end()) {
+                    ggml_prec_set_src(t, p->second, 1);
                 }
             };
 
@@ -2168,9 +2080,7 @@ ggml_tensor * llm_graph_context::build_lora_mm(
 
     ggml_tensor * res = ggml_mul_mat(ctx0, w, cur_mm);
 
-    if (prec_policy) {
-        prec_policy->apply(res);
-    }
+    prec_policy.apply(res);
 
     if (w->type == GGML_TYPE_NVFP4) {
         ggml_prec_set_acc(res, GGML_PREC_BF16);
@@ -2654,6 +2564,9 @@ ggml_tensor * llm_graph_context::build_moe_ffn(
                  int   il,
          ggml_tensor * probs_in,
          ggml_tensor * gate_up_exps,
+         ggml_tensor * up_exps_s,
+         ggml_tensor * gate_exps_s,
+         ggml_tensor * down_exps_s,
          ggml_tensor * selected_experts_in,
          ggml_tensor * post_exp_norm,
                float   post_exp_norm_eps) const {
@@ -2674,6 +2587,9 @@ ggml_tensor * llm_graph_context::build_moe_ffn(
         probs_in,
         gate_up_exps,
         /* gate_up_exps_b */ nullptr,
+        up_exps_s,
+        gate_exps_s,
+        down_exps_s,
         selected_experts_in,
         post_exp_norm,
         post_exp_norm_eps
@@ -2701,6 +2617,9 @@ ggml_tensor * llm_graph_context::build_moe_ffn(
          ggml_tensor * probs_in,
          ggml_tensor * gate_up_exps,
          ggml_tensor * gate_up_exps_b,
+         ggml_tensor * up_exps_s,
+         ggml_tensor * gate_exps_s,
+         ggml_tensor * down_exps_s,
          ggml_tensor * selected_experts_in,
          ggml_tensor * post_exp_norm,
                float   post_exp_norm_eps) const {
@@ -3522,7 +3441,12 @@ ggml_tensor * llm_graph_context::build_attn_mha(
                float   kq_scale,
                  int   il,
          ggml_tensor * k_scale,
-         ggml_tensor * v_scale) const {
+         ggml_tensor * v_scale,
+         ggml_tensor * top_k,
+             int64_t   n_kv_raw,
+                bool   causal_prefix,
+         ggml_tensor * bias_table,
+         ggml_tensor * bias_indices) const {
     const bool v_trans = v->nb[1] > v->nb[2];
 
     // split the batch into streams if needed
@@ -3536,6 +3460,21 @@ ggml_tensor * llm_graph_context::build_attn_mha(
     q = ggml_permute(ctx0, q, 0, 2, 1, 3);
     k = ggml_permute(ctx0, k, 0, 2, 1, 3);
     v = ggml_permute(ctx0, v, 0, 2, 1, 3);
+
+    auto dense_bias_mask = [&]() {
+        ggml_tensor * table = ggml_cont(ctx0, ggml_permute(ctx0, bias_table, 1, 0, 2, 3));
+        ggml_tensor * bias = ggml_get_rows(ctx0, table, bias_indices);
+        bias = ggml_reshape_4d(ctx0, bias, q->ne[2], bias_indices->ne[0], q->ne[1], n_stream);
+        bias = ggml_cont(ctx0, ggml_permute(ctx0, bias, 2, 0, 1, 3));
+        cb(bias, "bias", il);
+        ggml_tensor * mask = kq_mask->type == GGML_TYPE_F32 ? kq_mask : ggml_cast(ctx0, kq_mask, GGML_TYPE_F32);
+        mask = ggml_add(ctx0, bias, mask);
+        if (cparams.flash_attn) {
+            mask = ggml_cast(ctx0, mask, GGML_TYPE_F16);
+        }
+        cb(mask, "kq_mask_rel_pos", il);
+        return mask;
+    };
 
     ggml_tensor * cur;
 
@@ -3574,7 +3513,41 @@ ggml_tensor * llm_graph_context::build_attn_mha(
         ggml_flash_attn_ext_set_sinks(cur, sinks);
         GGML_ASSERT(n_kv_max >= 0 && n_kv_max <= INT32_MAX);
         ggml_flash_attn_ext_set_n_kv_max(cur, static_cast<int32_t>(n_kv_max));
+        if (top_k) {
+            // the selected-key list indexes the dense K/V view, not kv_rows cell lists
+            GGML_ASSERT(kv_rows == nullptr);
+            ggml_flash_attn_ext_add_top_k(cur, top_k, n_kv_raw);
+        }
+        ggml_flash_attn_ext_set_causal_prefix(cur, causal_prefix && !top_k && !sinks && !bias && !kv_rows);
         ggml_prec_set_acc(cur, GGML_PREC_F32);
+        if (bias_table) {
+            ggml_flash_attn_ext_add_indexed_bias(cur, bias_table, bias_indices);
+            const auto dev = model.dev_layer(il);
+            const auto reg = dev ? ggml_backend_dev_backend_reg(dev) : nullptr;
+            const bool device_positions = reg && ggml_backend_reg_get_proc_address(reg, "ggml_backend_set_relative_positions");
+            const bool wide_indices = device_positions && ggml_nelements(bias_indices) >= INT32_MAX;
+            const bool resident_indices = wide_indices || (device_positions && ggml_nbytes(bias_indices) > 1024*1024 &&
+                    bias_indices->ne[1] > 1 && model.n_devices() == 1 && model.n_gpu_layers() >= hparams.n_layer());
+            if (!cparams.offload_kqv || !dev || !ggml_backend_dev_supports_op(dev, cur)) {
+                ggml_flash_attn_ext_add_indexed_bias(cur, nullptr, nullptr);
+                cur->src[3] = dense_bias_mask();
+            } else if (kv_rows || resident_indices) {
+                for (int i = 0; i < ggml_backend_sched_get_n_backends(sched); ++i) {
+                    auto backend = ggml_backend_sched_get_backend(sched, i);
+                    if (ggml_backend_get_device(backend) == dev) {
+                        if (resident_indices) {
+                            // HRX builds large index grids in their final device buffer from compact positions.
+                            ggml_backend_sched_set_tensor_backend(sched, bias_indices, backend);
+                        }
+                        if (kv_rows || wide_indices) {
+                            // Looped layers can project Q and the bias on a different device from their KV cache.
+                            ggml_backend_sched_set_tensor_backend(sched, cur, backend);
+                        }
+                        break;
+                    }
+                }
+            }
+        }
 
         if (v_mla) {
 #if 0
@@ -3612,6 +3585,9 @@ ggml_tensor * llm_graph_context::build_attn_mha(
             cb(bias_dense, "kq_bias", il);
             kq_mask = ggml_add(ctx0, bias_dense, kq_mask);
             cb(kq_mask, "kq_mask_bias", il);
+        }
+        if (bias_table) {
+            kq_mask = dense_bias_mask();
         }
         // A cache without an exported scale uses a unit scale.
         if ((ggml_needs_scale(k->type) && !k_scale) || (ggml_needs_scale(v->type) && !v_scale)) {
@@ -3666,209 +3642,6 @@ ggml_tensor * llm_graph_context::build_attn_mha(
         // for MLA with the absorption optimization, we need to "decompress" from MQA back to MHA
         if (v_mla) {
             kqv = build_lora_mm(v_mla, kqv);
-            cb(kqv, "kqv_mla", il);
-        }
-
-        cur = ggml_permute(ctx0, kqv, 0, 2, 1, 3);
-
-        // recombine streams
-        cur = ggml_cont_2d(ctx0, cur, cur->ne[0]*cur->ne[1], cur->ne[2]*cur->ne[3]);
-
-        if (!cparams.offload_kqv) {
-            // all nodes between the KV store and the attention output are run on the CPU
-            ggml_backend_sched_set_tensor_backend(sched, cur, backend_cpu);
-        }
-    }
-
-    ggml_build_forward_expand(gf, cur);
-
-    return cur;
-}
-
-ggml_tensor * llm_graph_context::build_attn_mha(
-         ggml_tensor * q,
-         ggml_tensor * k,
-         ggml_tensor * v,
-         ggml_tensor * kq_b,
-         ggml_tensor * kq_mask,
-         ggml_tensor * kv_rows,
-         ggml_tensor * sinks,
-         ggml_tensor * v_mla,
-             int64_t   n_kv_max,
-               float   kq_scale,
-                 int   il,
-         ggml_tensor * top_k,
-             int64_t   n_kv_raw,
-                bool   causal_prefix,
-         ggml_tensor * bias_table,
-         ggml_tensor * bias_indices) const {
-    const bool v_trans = v->nb[1] > v->nb[2];
-
-    // split the batch into streams if needed
-    const auto n_stream = kv_rows ? kv_rows->ne[1] : k->ne[3];
-
-    // the stream dim steps over one stream's worth of dim-2 (tokens): (ne[2]/n_stream) rows of stride nb[2].
-    // q->nb[3]/n_stream only equals that for a contiguous q; nope-only MLA (glm5-next) passes a permuted
-    // q_absorbed where nb[3] != ne[2]*nb[2], so using nb[3] read another head's queries for streams s >= 1.
-    q = ggml_view_4d(ctx0, q, q->ne[0], q->ne[1], q->ne[2]/n_stream, n_stream, q->nb[1], q->nb[2], q->nb[2]*(q->ne[2]/n_stream), 0);
-
-    q = ggml_permute(ctx0, q, 0, 2, 1, 3);
-    k = ggml_permute(ctx0, k, 0, 2, 1, 3);
-    v = ggml_permute(ctx0, v, 0, 2, 1, 3);
-
-    auto dense_bias_mask = [&]() {
-        ggml_tensor * table = ggml_cont(ctx0, ggml_permute(ctx0, bias_table, 1, 0, 2, 3));
-        ggml_tensor * bias = ggml_get_rows(ctx0, table, bias_indices);
-        bias = ggml_reshape_4d(ctx0, bias, q->ne[2], bias_indices->ne[0], q->ne[1], n_stream);
-        bias = ggml_cont(ctx0, ggml_permute(ctx0, bias, 2, 0, 1, 3));
-        cb(bias, "kq_b", il);
-        ggml_tensor * mask = kq_mask->type == GGML_TYPE_F32 ? kq_mask : ggml_cast(ctx0, kq_mask, GGML_TYPE_F32);
-        mask = ggml_add(ctx0, bias, mask);
-        if (cparams.flash_attn) {
-            mask = ggml_cast(ctx0, mask, GGML_TYPE_F16);
-        }
-        cb(mask, "kq_mask_rel_pos", il);
-        return mask;
-    };
-
-    ggml_tensor * cur;
-
-    const bool use_flash_attn = cparams.flash_attn && kq_b == nullptr;
-    GGML_ASSERT(use_flash_attn || kv_rows == nullptr);
-    if (use_flash_attn) {
-        GGML_ASSERT(kq_b == nullptr && "Flash attention does not support KQ bias yet");
-
-        if (v_trans) {
-            v = ggml_transpose(ctx0, v);
-        }
-
-        // this can happen when KV cache is not used (e.g. an embedding model with non-causal attn)
-        if (k->type == GGML_TYPE_F32) {
-            k = ggml_cast(ctx0, k, GGML_TYPE_F16);
-        }
-
-        if (v->type == GGML_TYPE_F32) {
-            v = ggml_cast(ctx0, v, GGML_TYPE_F16);
-        }
-
-        if (kv_rows) {
-            cur = ggml_flash_attn_ext_rows(ctx0, q, k, v, kq_mask, kv_rows, kq_scale, hparams.f_max_alibi_bias,
-                                           hparams.attn_soft_cap ? hparams.f_attn_logit_softcapping : 0.0f);
-        } else {
-            cur = ggml_flash_attn_ext(ctx0, q, k, v, kq_mask, kq_scale, hparams.f_max_alibi_bias,
-                                      hparams.attn_soft_cap ? hparams.f_attn_logit_softcapping : 0.0f);
-        }
-        res->add_fused_node({kv_rows ? LLM_FUSED_OP_FLASH_ATTN_KV_ROWS : LLM_FUSED_OP_FLASH_ATTN, cur, il});
-
-        ggml_flash_attn_ext_add_sinks(cur, sinks);
-        GGML_ASSERT(n_kv_max >= 0 && n_kv_max <= INT32_MAX);
-        ggml_flash_attn_ext_set_n_kv_max(cur, static_cast<int32_t>(n_kv_max));
-        if (top_k) {
-            // the selected-key list indexes the dense K/V view, not kv_rows cell lists
-            GGML_ASSERT(kv_rows == nullptr);
-            ggml_flash_attn_ext_add_top_k(cur, top_k, n_kv_raw);
-        }
-        ggml_flash_attn_ext_set_causal_prefix(cur, causal_prefix && !top_k && !sinks && !kq_b && !kv_rows);
-        ggml_prec_set_acc(cur, GGML_PREC_F32);
-        if (bias_table) {
-            ggml_flash_attn_ext_add_indexed_bias(cur, bias_table, bias_indices);
-            const auto dev = model.dev_layer(il);
-            const auto reg = dev ? ggml_backend_dev_backend_reg(dev) : nullptr;
-            const bool device_positions = reg && ggml_backend_reg_get_proc_address(reg, "ggml_backend_set_relative_positions");
-            const bool wide_indices = device_positions && ggml_nelements(bias_indices) >= INT32_MAX;
-            const bool resident_indices = wide_indices || (device_positions && ggml_nbytes(bias_indices) > 1024*1024 &&
-                    bias_indices->ne[1] > 1 && model.n_devices() == 1 && model.n_gpu_layers() >= hparams.n_layer());
-            if (!cparams.offload_kqv || !dev || !ggml_backend_dev_supports_op(dev, cur)) {
-                ggml_flash_attn_ext_add_indexed_bias(cur, nullptr, nullptr);
-                cur->src[3] = dense_bias_mask();
-            } else if (kv_rows || resident_indices) {
-                for (int i = 0; i < ggml_backend_sched_get_n_backends(sched); ++i) {
-                    auto backend = ggml_backend_sched_get_backend(sched, i);
-                    if (ggml_backend_get_device(backend) == dev) {
-                        if (resident_indices) {
-                            // HRX builds large index grids in their final device buffer from compact positions.
-                            ggml_backend_sched_set_tensor_backend(sched, bias_indices, backend);
-                        }
-                        if (kv_rows || wide_indices) {
-                            // Looped layers can project Q and the bias on a different device from their KV cache.
-                            ggml_backend_sched_set_tensor_backend(sched, cur, backend);
-                        }
-                        break;
-                    }
-                }
-            }
-        }
-
-        if (v_mla) {
-#if 0
-            // v_mla can be applied as a matrix-vector multiplication with broadcasting across dimension 3 == n_tokens.
-            // However, the code is optimized for dimensions 0 and 1 being large, so this is inefficient.
-            cur = ggml_reshape_4d(ctx0, cur, v_mla->ne[0], 1, n_head, n_tokens);
-            cur = ggml_mul_mat(ctx0, v_mla, cur);
-#else
-            // It's preferable to do the calculation as a matrix-matrix multiplication with n_tokens in dimension 1.
-            // The permutations are noops and only change how the tensor data is interpreted.
-            cur = ggml_permute(ctx0, cur, 0, 2, 1, 3);
-            cur = ggml_mul_mat(ctx0, v_mla, cur);
-            cb(cur, "fattn_mla", il);
-            cur = ggml_permute(ctx0, cur, 0, 2, 1, 3);
-            cur = ggml_cont(ctx0, cur); // Needed because ggml_reshape_2d expects contiguous inputs.
-#endif
-        }
-
-        cur = ggml_reshape_2d(ctx0, cur, cur->ne[0]*cur->ne[1], cur->ne[2]*cur->ne[3]);
-    } else {
-        if (bias_table) {
-            kq_mask = dense_bias_mask();
-        }
-        ggml_tensor * kq = ggml_mul_mat(ctx0, k, q);
-        cb(kq, "kq", il);
-
-        ggml_prec_set_acc(kq, GGML_PREC_BF16);
-
-        if (model.arch == LLM_ARCH_GROK) {
-            // need to do the following:
-            // multiply by attn_output_multiplier
-            // and then :
-            // kq = 30 * tanh(kq / 30)
-            // before the softmax below
-
-            kq = ggml_tanh(ctx0, ggml_scale(ctx0, kq, hparams.f_attn_out_scale / hparams.f_attn_logit_softcapping));
-            cb(kq, "kq_tanh", il);
-            kq = ggml_scale(ctx0, kq, hparams.f_attn_logit_softcapping);
-            cb(kq, "kq_scaled", il);
-        }
-
-        if (hparams.attn_soft_cap) {
-            kq = ggml_scale(ctx0, kq, 1.0f / hparams.f_attn_logit_softcapping);
-            cb(kq, "kq_scaled_1", il);
-            kq = ggml_tanh (ctx0, kq);
-            cb(kq, "kq_tanh", il);
-            kq = ggml_scale(ctx0, kq, hparams.f_attn_logit_softcapping);
-            cb(kq, "kq_scaled_2", il);
-        }
-
-        if (kq_b) {
-            kq = ggml_add(ctx0, kq, kq_b);
-            cb(kq, "kq_plus_kq_b", il);
-        }
-
-        kq = ggml_soft_max_ext(ctx0, kq, kq_mask, kq_scale, hparams.f_max_alibi_bias);
-        ggml_soft_max_add_sinks(kq, sinks);
-        cb(kq, "kq_soft_max", il);
-
-        if (!v_trans) {
-            // note: avoid this branch
-            v = ggml_cont(ctx0, ggml_transpose(ctx0, v));
-            cb(v, "v_cont", il);
-        }
-
-        ggml_tensor * kqv = ggml_mul_mat(ctx0, v, kq);
-        cb(kqv, "kqv", il);
-
-        // for MLA with the absorption optimization, we need to "decompress" from MQA back to MHA
-        if (v_mla) {
-            kqv = ggml_mul_mat(ctx0, v_mla, kqv);
             cb(kqv, "kqv_mla", il);
         }
 
@@ -4082,6 +3855,56 @@ static void build_attn_scale_kv_inputs(
         if (ggml_tensor * scale = mctx->get_k_scale(il)) {
             k = ggml_div(ctx, k, scale);
         }
+    if (k) {
+        if (ggml_tensor * scale = mctx->get_k_scale(il)) {
+            k = ggml_div(ctx, k, scale);
+        }
+    }
+
+    if (v) {
+        if (ggml_tensor * scale = mctx->get_v_scale(il)) {
+            v = ggml_div(ctx, v, scale);
+        }
+    }
+}
+
+// fork: 6-arg overload moving the K dequant scale onto Q
+static void build_attn_scale_kv_inputs(
+        ggml_context * ctx,
+        const llama_kv_cache_context * mctx,
+        ggml_tensor * & q,
+        ggml_tensor * & k,
+        ggml_tensor * & v,
+        int32_t il) {
+    if (ggml_tensor * scale = mctx->get_k_scale(il)) {
+        // Store K/s and move its dequant scale to Q: (Q*s) dot (K/s) = Q dot K.
+        q = ggml_mul(ctx, q, scale);
+        if (k) {
+            k = ggml_div(ctx, k, scale);
+        }
+    }
+
+    if (v) {
+        // Store V/s here and restore its dequant scale after the weighted sum.
+        ggml_tensor * scale = mctx->get_v_scale(il);
+        if (scale) {
+            v = ggml_div(ctx, v, scale);
+        }
+    }
+}
+
+static ggml_tensor * build_attn_scale_kv_output(
+        ggml_context * ctx,
+        const llama_kv_cache_context * mctx,
+        ggml_tensor * cur,
+        int32_t il) {
+    if (ggml_tensor * scale = mctx->get_v_scale(il)) {
+        // P*(V/s)*s = P*V.
+        cur = ggml_mul(ctx, cur, scale);
+    }
+
+    return cur;
+}
     }
 
     if (v) {

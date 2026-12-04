@@ -184,7 +184,10 @@ llama_model_hy_v3::graph::graph(const llm_graph_params & params) : llm_graph_con
             cb(cur, "ffn_out", il);
         }
 
-        cur = ggml_add(ctx0, cur, ffn_inp);
+        cu,
+            model.layers[il].ffn_up_exps_s,
+            model.layers[il].ffn_gate_exps_s,
+            model.layers[il].ffn_down_exps_sr = ggml_add(ctx0, cur, ffn_inp);
         cur = build_cvec(cur, il);
         cb(cur, "l_out", il);
 
@@ -335,7 +338,10 @@ llama_model_hy_v3::graph_mtp::graph_mtp(const llm_graph_params & params)
         cb(cur, "mtp_ffn_out", il);
     }
 
-    cur = ggml_add(ctx0, cur, ffn_inp);
+    cur = ggml_add(ctx0, c,
+            layer.ffn_up_exps_s,
+            layer.ffn_gate_exps_s,
+            layer.ffn_down_exps_sur, ffn_inp);
     cb(cur, "mtp_post_ffn", il);
 
     // final_layernorm applied after the decoder block, before the shared head.

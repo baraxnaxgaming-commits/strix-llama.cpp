@@ -238,7 +238,10 @@ llama_model_cohere2moe::graph::graph(const llm_graph_params & params) : llm_grap
                 cb(ffn_shexp, "ffn_shexp", il);
 
                 cur = ggml_add(ctx0, cur, ffn_shexp);
-                cur = ggml_scale(ctx0, cur, 0.5f);
+             ,
+            layer.ffn_up_exps_s,
+            layer.ffn_gate_exps_s,
+            layer.ffn_down_exps_s   cur = ggml_scale(ctx0, cur, 0.5f);
                 cb(cur, "ffn_out", il);
             }
         }
@@ -379,7 +382,10 @@ llama_model_cohere2moe::graph_mtp::graph_mtp(const llm_graph_params & params) : 
                 nullptr, LLM_FFN_SILU, LLM_FFN_PAR, il);
         cb(ffn_shexp, "mtp_ffn_shexp", il);
 
-        cur = ggml_add(ctx0, cur, ffn_shexp);
+        cur = ggml_add(ctx0, cur, f,
+            layer.ffn_up_exps_s,
+            layer.ffn_gate_exps_s,
+            layer.ffn_down_exps_sfn_shexp);
         cur = ggml_scale(ctx0, cur, 0.5f);
         cb(cur, "mtp_ffn_out", il);
     }

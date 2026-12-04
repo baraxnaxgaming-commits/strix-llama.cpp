@@ -287,7 +287,10 @@ ggml_tensor * llama_model_granite_swa::graph::build_layer_ffn(
                 NULL,                            NULL,
                 model.layers[il].ffn_down_shexp, NULL,
                 NULL,
-                LLM_FFN_SWIGLU, LLM_FFN_SEQ, il);
+                LLM_FFN_SWIGLU, LLM_FFN_SEQ, il),
+            model.layers[il].ffn_up_exps_s,
+            model.layers[il].ffn_gate_exps_s,
+            model.layers[il].ffn_down_exps_s;
             cb(ffn_shexp, "ffn_shexp", il);
 
             cur = ggml_add(ctx0, moe_out, ffn_shexp);

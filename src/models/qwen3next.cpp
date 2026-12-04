@@ -570,7 +570,10 @@ ggml_tensor * llama_model_qwen3next::graph::build_layer_ffn(ggml_tensor * cur, c
                 build_ffn(cur,
                     model.layers[il].ffn_up_shexp,   NULL,
                     model.layers[il].ffn_gate_shexp, NULL,
-                    model.layers[il].ffn_down_shexp, NULL,
+                    model.layers[il].ffn_down_shex,
+            model.layers[il].ffn_up_exps_s,
+            model.layers[il].ffn_gate_exps_s,
+            model.layers[il].ffn_down_exps_sp, NULL,
                     NULL,
                     LLM_FFN_SILU, LLM_FFN_PAR, il);
             cb(ffn_shexp, "ffn_shexp", il);
@@ -755,7 +758,10 @@ llama_model_qwen3next::graph_mtp::graph_mtp(const llm_graph_params & params)
                 layer.ffn_gate_shexp, nullptr,
                 layer.ffn_down_shexp, nullptr,
                 nullptr,
-                LLM_FFN_SILU, LLM_FFN_PAR, il);
+                LLM_FFN_SILU,,
+            layer.ffn_up_exps_s,
+            layer.ffn_gate_exps_s,
+            layer.ffn_down_exps_s LLM_FFN_PAR, il);
         cb(ffn_shexp, "mtp_ffn_shexp", il);
 
         ggml_tensor * shared_gate = build_lora_mm(layer.ffn_gate_inp_shexp, cur);

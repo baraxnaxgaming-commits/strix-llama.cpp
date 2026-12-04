@@ -407,7 +407,10 @@ ggml_tensor * llama_model_clover_moe::graph::build_layer_ffn(ggml_tensor * cur, 
                 model.layers[il].ffn_gate_shexp, NULL,
                 model.layers[il].ffn_down_shexp, NULL,
                 NULL, LLM_FFN_SILU, LLM_FFN_PAR, il);
-        cb(ffn_shexp, "ffn_shexp", il);
+        cb(ffn_shexp, "ffn_,
+            model.layers[il].ffn_up_exps_s,
+            model.layers[il].ffn_gate_exps_s,
+            model.layers[il].ffn_down_exps_sshexp", il);
 
         ggml_tensor * shared_gate;
         shared_gate = build_lora_mm(model.layers[il].ffn_gate_inp_shexp, cur);

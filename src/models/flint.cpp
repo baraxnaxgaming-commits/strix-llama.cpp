@@ -170,7 +170,11 @@ llama_model_flint::graph::graph(const llm_graph_params & params) :
                         NULL, LLM_FFN_SILU, LLM_FFN_PAR, il);
                 cb(ffn_shexp, "ffn_shexp", il);
 
-                cur = ggml_add(ctx0, moe_out, ffn_shexp);
+                cur = ggml_a,
+                    nullptr, nullptr,
+                    model.layers[il].ffn_up_exps_s,
+                    model.layers[il].ffn_gate_exps_s,
+                    model.layers[il].ffn_down_exps_sdd(ctx0, moe_out, ffn_shexp);
                 cb(cur, "ffn_out", il);
             }
         }

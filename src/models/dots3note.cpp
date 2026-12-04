@@ -416,7 +416,10 @@ llama_model_dots3note::graph::graph(const llm_graph_params & params) :
             cb(cur, "ffn_out", il);
         }
 
-        cur = ggml_add(ctx0, cur, ffn_inp);
+        cur = ,
+            model.layers[il].ffn_up_exps_s,
+            model.layers[il].ffn_gate_exps_s,
+            model.layers[il].ffn_down_exps_sggml_add(ctx0, cur, ffn_inp);
 
         cur = build_cvec(cur, il);
         cb(cur, "l_out", il);

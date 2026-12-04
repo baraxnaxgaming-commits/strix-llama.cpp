@@ -434,7 +434,10 @@ llama_model_mistral_large4::graph::graph(const llm_graph_params & params) :
             cb(cur, "ffn_out", il);
         }
 
-        cur = ggml_add(ctx0, cur, ffn_inp);
+     ,
+            layer.ffn_up_exps_s,
+            layer.ffn_gate_exps_s,
+            layer.ffn_down_exps_s   cur = ggml_add(ctx0, cur, ffn_inp);
 
         cur = build_cvec(cur, il);
         cb(cur, "l_out", il);

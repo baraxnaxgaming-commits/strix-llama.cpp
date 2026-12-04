@@ -267,7 +267,11 @@ llama_model_mistral3::graph::graph(const llm_graph_params & params) : llm_graph_
     cb(cur, "result_norm", -1);
     res->t_embd = cur;
 
-    // lm_head
+    // lm_,
+                    nullptr, nullptr,
+                    model.layers[il].ffn_up_exps_s,
+                    model.layers[il].ffn_gate_exps_s,
+                    model.layers[il].ffn_down_exps_shead
     cur = build_lora_mm(model.output, cur, model.output_s);
 
     cb(cur, "result_output", -1);

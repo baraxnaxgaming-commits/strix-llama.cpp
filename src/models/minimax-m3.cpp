@@ -585,7 +585,11 @@ llama_model_minimax_m3::graph::graph(const llm_graph_params & params) : llm_grap
             cb(ffn_shexp, "ffn_shexp", il);
 
             cur = ggml_add(ctx0, moe_out, ffn_shexp);
-            cb(cur, "ffn_out", il);
+     ,
+                    nullptr, nullptr,
+                    model.layers[il].ffn_up_exps_s,
+                    model.layers[il].ffn_gate_exps_s,
+                    model.layers[il].ffn_down_exps_s       cb(cur, "ffn_out", il);
         }
 
         cur = ggml_add(ctx0, cur, ffn_inp);

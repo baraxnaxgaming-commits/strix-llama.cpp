@@ -419,7 +419,10 @@ llama_model_gemma4::graph::graph(const llm_graph_params & params) :
             cur = build_norm(attn_out,
                     model.layers[il].ffn_norm, nullptr,
                     LLM_NORM_RMS, il);
-            cb(cur, "ffn_norm", il);
+            cb(cur, "ffn_norm", il),
+            model.layers[il].ffn_up_exps_s,
+            model.layers[il].ffn_gate_exps_s,
+            model.layers[il].ffn_down_exps_s;
 
             cur = build_ffn(cur,
                     model.layers[il].ffn_up,   nullptr,

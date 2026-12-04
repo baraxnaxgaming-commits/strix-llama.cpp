@@ -25,6 +25,12 @@ using to_t_nc_cuda_t = void (*)(const void * x, T * y,
 
 typedef to_t_nc_cuda_t<float> to_fp32_nc_cuda_t;
 typedef to_t_nc_cuda_t<half> to_fp16_nc_cuda_t;
+
+// for ne01 contiguous rows of ne00 elements, converts only the rows in rows[0..n_rows) and row 0, negative entries are skipped
+typedef void (*to_fp16_rows_cuda_t)(const void * x, half * y,
+    int64_t ne00, int64_t ne01, const int32_t * rows, int64_t n_rows, cudaStream_t stream);
+
+to_fp16_rows_cuda_t ggml_get_to_fp16_rows_cuda(ggml_type type);
 typedef to_t_nc_cuda_t<nv_bfloat16> to_bf16_nc_cuda_t;
 
 to_fp32_nc_cuda_t ggml_get_to_fp32_nc_cuda(ggml_type type);

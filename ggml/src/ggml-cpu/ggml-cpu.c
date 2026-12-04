@@ -2041,7 +2041,7 @@ static void ggml_compute_forward_mul_mat_id(
                     if (src1->type == GGML_TYPE_F32) {
                         from_float((const float *) src1_block, dst_block, n_block);
                     } else if (src1->type == GGML_TYPE_BF16) {
-                        ggml_cpu_bf16_to_vec_dot_type((const ggml_bf16_t *) src1_block, dst_block, n_block / bs);
+                        ggml_cpu_bf16_to_vec_dot_type((const ggml_bf16_t *) src1_block, dst_block, n_block, vec_dot_type);
                     } else if (vec_dot_type == GGML_TYPE_F32) {
                         ggml_cpu_fp16_to_fp32((const ggml_fp16_t *) src1_block, (float *) dst_block, n_block);
                     } else {

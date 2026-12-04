@@ -191,11 +191,6 @@ static __global__ void top_k_radix_gather(
         int ncols,
         int k,
         int blocks_per_row) {
-    constexpr int NBINS     = 1 << RADIX_BITS;
-    constexpr int warp_size = ggml_cuda_get_physical_warp_size();
-    constexpr int nwarps    = BLOCK_SIZE / warp_size;
-    __shared__ int warp_ties[nwarps];
-
     const int row = blockIdx.x / blocks_per_row;
     const int row_block = blockIdx.x % blocks_per_row;
     const int tid = threadIdx.x;

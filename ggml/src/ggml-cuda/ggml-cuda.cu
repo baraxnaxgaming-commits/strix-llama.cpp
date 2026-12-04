@@ -20,6 +20,7 @@
 #include "ggml-cuda/conv2d-dw.cuh"
 #include "ggml-cuda/conv2d-transpose.cuh"
 #include "ggml-cuda/conv3d.cuh"
+#include "ggml-cuda/batch-get.cuh"
 #include "ggml-cuda/convert.cuh"
 #include "ggml-cuda/count-equal.cuh"
 #include "ggml-cuda/cpy.cuh"
@@ -37,6 +38,7 @@
 #include "ggml-cuda/mmq-few.cuh"
 #include "ggml-cuda/mmvf.cuh"
 #include "ggml-cuda/mmvq.cuh"
+#include "ggml-cuda/moe-weighted-reduction.cuh"
 #include "ggml-cuda/norm.cuh"
 #include "ggml-cuda/opt-step-adamw.cuh"
 #include "ggml-cuda/opt-step-sgd.cuh"
@@ -50,6 +52,8 @@
 #include "ggml-cuda/scale.cuh"
 #include "ggml-cuda/topk-moe.cuh"
 #include "ggml-cuda/sleep.cuh"
+#include "ggml-cuda/snake.cuh"
+#include "ggml-cuda/softcap.cuh"
 #include "ggml-cuda/softmax.cuh"
 #include "ggml-cuda/ssm-conv.cuh"
 #include "ggml-cuda/ssm-scan.cuh"
@@ -6063,7 +6067,7 @@ static void ggml_cuda_gdn_widen_z16(ggml_backend_cuda_context & ctx, const ggml_
     CUDA_CHECK(cudaMemcpyAsync(zt->data, tmp.get(), (size_t) n * sizeof(float), cudaMemcpyDeviceToDevice, ctx.stream()));
 }
 
-static int ggml_cuda_try_fuse(ggml_backend_cuda_context * cuda_ctx, ggml_cgraph * cgraph, int i) {
+int ggml_cuda_try_fuse(ggml_backend_cuda_context * cuda_ctx, ggml_cgraph * cgraph, int i) {
 
     if (ggml_cuda_fusion_disabled()) {
         return 0;
@@ -7973,7 +7977,7 @@ static int ggml_cuda_try_fuse(ggml_backend_cuda_context * cuda_ctx, ggml_cgraph 
         return 1;
     }
 
-    return 0;
+    return ggml_cuda_try_fuse_generic(cuda_ctx, cgraph, i);
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -10623,10 +10627,6 @@ static bool ggml_backend_cuda_device_supports_op(ggml_backend_dev_t dev, const g
             // Q is read as F32 (a BF16 Q is not supported yet)
             return !ggml_flash_attn_ext_has_indexed_bias(op) && op->src[0]->type == GGML_TYPE_F32 &&
                    ggml_cuda_flash_attn_ext_supported(dev_ctx->device, op);
-        case GGML_OP_CROSS_ENTROPY_LOSS:
-        case GGML_OP_CROSS_ENTROPY_LOSS_BACK:
-        case GGML_OP_OPT_STEP_ADAMW:
-        case GGML_OP_OPT_STEP_SGD:
         case GGML_OP_FILL:
         case GGML_OP_CUMSUM:
         case GGML_OP_TRI:

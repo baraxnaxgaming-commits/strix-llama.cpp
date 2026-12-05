@@ -949,7 +949,7 @@ common_chat_prompt_preset common_chat_get_asr_prompt(const common_chat_templates
 }
 
 std::string common_chat_get_tts_prompt(const common_chat_templates * chat_templates, const std::string & text,
-                                       const std::string & language, const std::string & voice) {
+                                       const std::string & language, const std::string & voice, const common_tts_g2p & g2p) {
     if (!chat_templates || !chat_templates->template_tts) {
         return "";
     }
@@ -957,7 +957,7 @@ std::string common_chat_get_tts_prompt(const common_chat_templates * chat_templa
         {"messages", json::array({{{"role", "user"}, {"content", text}}})},
         {"language", language},
         {"voice",    voice},
-    }, chat_templates->tts_dicts);
+    }, chat_templates->tts_dicts, g2p);
 }
 
 std::string common_chat_get_speech_system_prompt(const common_chat_templates * chat_templates,

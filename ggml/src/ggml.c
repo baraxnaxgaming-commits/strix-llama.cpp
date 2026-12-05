@@ -5894,7 +5894,6 @@ struct ggml_tensor * ggml_flash_attn_ext_get_bias_table(const struct ggml_tensor
 struct ggml_tensor * ggml_flash_attn_ext_get_bias_indices(const struct ggml_tensor * a) {
     return ggml_flash_attn_ext_bias_is_indexed(a) ? a->src[7] : NULL;
 }
-}
 
 // ggml_flash_attn_back
 

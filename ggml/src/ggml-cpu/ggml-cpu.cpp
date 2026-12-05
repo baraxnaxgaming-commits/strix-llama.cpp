@@ -483,9 +483,10 @@ static bool ggml_backend_cpu_device_supports_op(ggml_backend_dev_t dev, const st
                    (src1->type == GGML_TYPE_F16 && ggml_get_type_traits_cpu(src0->type)->vec_dot_type == GGML_TYPE_F32) ||
                    (src1->type == GGML_TYPE_F16 && ggml_get_type_traits_cpu(ggml_get_type_traits_cpu(src0->type)->vec_dot_type)->from_float != nullptr);
         case GGML_OP_MUL_MAT_ID:
-            // src1 is converted to vec_dot_type from F32 or BF16 only
+            // src1 is converted to vec_dot_type from F32 or BF16; F16 through F32 (the f16 MoE activations)
             return src1->type == GGML_TYPE_F32 || src1->type == GGML_TYPE_BF16 ||
-                   src1->type == ggml_get_type_traits_cpu(src0->type)->vec_dot_type;
+                   src1->type == ggml_get_type_traits_cpu(src0->type)->vec_dot_type ||
+                   (src1->type == GGML_TYPE_F16 && ggml_get_type_traits_cpu(ggml_get_type_traits_cpu(src0->type)->vec_dot_type)->from_float != nullptr);
         case GGML_OP_SOFT_MAX_BACK: {
             if (op->src[0]->type != GGML_TYPE_F32 || op->src[1]->type != GGML_TYPE_F32) {
                 return false;

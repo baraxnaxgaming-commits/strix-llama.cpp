@@ -114,6 +114,10 @@ const char * common_chat_role_to_string(common_chat_role role) {
     return "";
 }
 
+bool common_chat_tool_choice::allows(const std::string & name) const {
+    return !is_none() && (allowed.empty() || std::find(allowed.begin(), allowed.end(), name) != allowed.end());
+}
+
 void common_chat_foreach_tool(const common_json & tools, const common_chat_tool_choice & tool_choice,
                               const std::function<void(size_t, const common_json &)> & fn) {
     for (size_t i = 0; i < tools.size(); i++) {
@@ -331,18 +335,7 @@ struct common_chat_templates {
     std::shared_ptr<common_tts_dicts> tts_dicts;         // dictionaries of the model for tts_dict(), by name
 };
 
-common_chat_tool_choice common_chat_tool_choice_parse_oaicompat(const std::string & tool_choice) {
-    if (tool_choice == "auto") {
-        return COMMON_CHAT_TOOL_CHOICE_AUTO;
-    }
-    if (tool_choice == "none") {
-        return COMMON_CHAT_TOOL_CHOICE_NONE;
-    }
-    if (tool_choice == "required") {
-        return COMMON_CHAT_TOOL_CHOICE_REQUIRED;
-    }
-    throw std::invalid_argument("Invalid tool_choice: " + tool_choice);
-}
+co
 
 bool common_chat_templates_support_enable_thinking(const common_chat_templates * chat_templates) {
     common_chat_templates_inputs inputs;

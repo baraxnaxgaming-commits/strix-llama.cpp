@@ -3227,6 +3227,7 @@ private:
     mtmd_helper_gen_audio_outtype out_type = MTMD_HELPER_GEN_AUDIO_OUTTYPE_WAV;
     bool stream = false;
 
+    std::vector<int32_t> codes_buf;
     std::vector<float> h_state_buf;
     std::vector<float> audio_pcm;
     std::vector<char>  out_buf;

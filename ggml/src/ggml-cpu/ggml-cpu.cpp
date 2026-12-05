@@ -476,10 +476,12 @@ static bool ggml_backend_cpu_device_supports_op(ggml_backend_dev_t dev, const st
                 // with use_ref it takes the general path instead, so src1 has to pass the check below too
                 return false;
             }
-            // F16 in src1 is widened into the F32 work buffer, BF16 is widened or converted to vec_dot_type
+            // F16 in src1 is widened into the F32 work buffer, BF16 is widened or converted to vec_dot_type; with a quantized
+            // vec_dot type an F16 src1 is converted to it through F32 (the f16 activations of a Vulkan-first graph)
             return src1->type == GGML_TYPE_F32 || src1->type == GGML_TYPE_BF16 ||
                    src1->type == ggml_get_type_traits_cpu(src0->type)->vec_dot_type ||
-                   (src1->type == GGML_TYPE_F16 && ggml_get_type_traits_cpu(src0->type)->vec_dot_type == GGML_TYPE_F32);
+                   (src1->type == GGML_TYPE_F16 && ggml_get_type_traits_cpu(src0->type)->vec_dot_type == GGML_TYPE_F32) ||
+                   (src1->type == GGML_TYPE_F16 && ggml_get_type_traits_cpu(ggml_get_type_traits_cpu(src0->type)->vec_dot_type)->from_float != nullptr);
         case GGML_OP_MUL_MAT_ID:
             // src1 is converted to vec_dot_type from F32 or BF16 only
             return src1->type == GGML_TYPE_F32 || src1->type == GGML_TYPE_BF16 ||

@@ -1673,9 +1673,11 @@ UseGgmlGemm1:;
         const size_t nbw3 = nbw2*ne12;
 
         assert(params->wsize >= ne13*nbw3);
-        // src1 is either packed from F32 or BF16 into vec_dot_type, or widened from F16 or BF16 into the F32 work buffer
-        GGML_ASSERT(src1->type == GGML_TYPE_F32 || src1->type == GGML_TYPE_BF16 ||
-                    (src1->type == GGML_TYPE_F16 && vec_dot_type == GGML_TYPE_F32));
+        // src1 is packed from F32 into vec_dot_type, widened from F16 or BF16 into an F32 work buffer, or (F16 into a
+        // quantised vec_dot_type) converted through F32: the f16 activations of a Vulkan-first graph
+        GGML_ASSERT(src1->type == GGML_TYPE_F32 || src1->type == GGML_TYPE_F16 ||
+                    src1->type == GGML_TYPE_BF16);
+        GGML_ASSERT(src1->type != GGML_TYPE_BF16 || vec_dot_type == GGML_TYPE_F32);
 
     #if 0
         for (int64_t i13 = 0; i13 < ne13; ++i13) {

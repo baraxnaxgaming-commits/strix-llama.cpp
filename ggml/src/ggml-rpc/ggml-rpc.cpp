@@ -2932,6 +2932,9 @@ static void ggml_backend_rpc_device_supports_op_prefetch(ggml_backend_dev_t dev,
 // cached answer if the layout was seen, else ask the server about this op
 static bool ggml_backend_rpc_device_supports_op(ggml_backend_dev_t dev, const struct ggml_tensor * op) {
     ggml_backend_rpc_device_context * ctx = (ggml_backend_rpc_device_context *)dev->context;
+    if (op->op == GGML_OP_FLASH_ATTN_EXT && ggml_flash_attn_ext_has_indexed_bias(op)) {
+        return false;
+    }
     const uint64_t key = op_layout_key(op);
     {
         std::lock_guard<std::mutex> lock(ctx->supports_op_mutex);

@@ -212,7 +212,7 @@ llama_model_limite::graph::graph(const llm_graph_params & params) : llm_graph_co
             }
 
             cur = ggml_reshape_2d(ctx0, cur, n_embd_head*n_head, n_tokens);
-            cur = build_lora_mm(layer.wo, cur);
+            cur = build_lora_mm(layer.wo, cur, layer.wo_s);
             cb(cur, "attn_out", il);
         }
 
@@ -250,7 +250,7 @@ llama_model_limite::graph::graph(const llm_graph_params & params) : llm_graph_co
     cb(cur, "result_norm", -1);
     res->t_embd = cur;
 
-    cur = build_lora_mm(model.output, cur);
+    cur = build_lora_mm(model.output, cur, model.output_s);
 
     // scale * sigmoid((x + shift) / temperature)
     const auto & cap = hparams.final_logit_sigmoid_capping;

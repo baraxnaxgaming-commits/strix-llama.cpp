@@ -7,6 +7,8 @@
 // note: almost all graphs require at least sqrtf, so include cmath globally
 #include <cmath>
 #include <map>
+#include <mutex>
+#include <vector>
 
 class llama_memory_hybrid_idx_context;
 
@@ -1727,7 +1729,7 @@ struct llama_model_dflash : public llama_model_base {
     // graph helpers shared by the backbones
     static ggml_tensor * build_inject_inp(llm_graph_context & g, const llama_model & model);
     static ggml_tensor * get_tok_embd(const llm_graph_context & g, const llama_model & model);
-    static ggml_tensor * get_lm_head(const llm_graph_context & g, const llama_model & model);
+    static std::pair<ggml_tensor *, ggml_tensor *> get_lm_head(const llm_graph_context & g, const llama_model & model);
 
     // DFlash2 local conv, run by the base layers of DFlash2 and LiliCorr drafts
     static ggml_tensor * build_dflash2_conv(llm_graph_context & g, ggml_tensor * hidden, ggml_tensor * dynamic, ggml_tensor * base, int side);
@@ -1904,6 +1906,7 @@ struct llama_model_metis16 : public llama_model_base {
     llama_model_metis16(const struct llama_model_params & params) : llama_model_base(params) {}
     void load_arch_hparams(llama_model_loader & ml) override;
     void load_arch_tensors(llama_model_loader & ml) override;
+    void post_arch_tensors(llama_model_loader & ml) override;
     uint32_t graph_nodes_per_tensor() const override { return 32; }
 
     uint32_t n_pass       = 1;
@@ -2685,7 +2688,12 @@ struct llama_model_inkling2 : public llama_model_base {
 
     struct graph : public llm_graph_context {
         graph(const llm_graph_params & params);
-        ggml_tensor * mix(const std::vector<ggml_tensor *> & blocks, ggml_tensor * cur, ggml_tensor * query);
+        // the same, one contiguous [n_embd, n_tokens] tensor per query column, without the transpose and the views
+        std::vector<ggml_tensor *> mix_split(const std::vector<ggml_tensor *> & blocks, ggml_tensor * cur, ggml_tensor * query);
+        ggml_tensor * mix_stacked(const std::vector<ggml_tensor *> & blocks, ggml_tensor * cur, ggml_tensor * query);
+        // below this many tokens mix_stacked: on Strix Halo 8060S Vulkan (2026-11-23) the split form cost about 3% tg128 at
+        // one token and gained 12-13% pp512 at 512; any value between them keeps both (re-measure for other backends)
+        static constexpr int64_t kMixSplitMinTokens = 32;
         ggml_tensor * clip(ggml_tensor * cur, ggml_tensor * scale, float threshold);
         ggml_tensor * convolve(
                 ggml_tensor * cur,
@@ -2704,9 +2712,9 @@ struct llama_model_inkling2 : public llama_model_base {
 
         // the inputs and the token embeddings
         ggml_tensor * build_inputs();
-        // cache slot il of physical layer ip; messages [LOOP_CTRL_COUNT, n_embd, n_tokens] are mixed into its inputs
+        // cache slot il of physical layer ip; messages, one [n_embd, n_tokens] tensor per controller (LOOP_CTRL_*), are mixed into its inputs
         ggml_tensor * build_layer(int il, int ip, ggml_tensor * cur, std::vector<ggml_tensor *> & blocks,
-                ggml_tensor * messages = nullptr, const loop_layer * loop = nullptr);
+                const std::vector<ggml_tensor *> * messages = nullptr, const loop_layer * loop = nullptr);
         void build_output(ggml_tensor * cur, const std::vector<ggml_tensor *> & blocks);
 
         llm_graph_input_mem_hybrid_iswa_rel * inp  = nullptr;
@@ -3138,36 +3146,61 @@ struct llama_model_clef_omni : public llama_model_qwen3vlmoe {
     std::unique_ptr<llm_graph_context> build_arch_graph(const llm_graph_params & params) const override;
 };
 
+struct llama_ple_disk;
+
 struct llama_model_qwen4exp : public llama_model_base {
     llama_model_qwen4exp(const struct llama_model_params & params) : llama_model_base(params) {}
 
-    class llm_graph_input_kpool;
+    class llm_graph_input_qsa;
+    class llm_graph_input_qsa_k;
+
+    // Set when the n-gram table is left on disk (--lazy-mode on-direct): per_layer_tok_embd is
+    // counted as created but never allocated, mapped or read, and build_ple takes its
+    // rows from this reader instead of ggml_get_rows.
+    std::shared_ptr<llama_ple_disk> ple_disk;
+    // a bf16 matmul weight left after load keeps the hc mixed stream f32; counted once, on the first graph
+    mutable std::once_flag bf16_mm_once;
+    mutable bool           bf16_mm = false;
+    // once per model: the fit probe loads its own model, with its logs demoted to debug
+    mutable std::once_flag qsa_depth_warn_once;
+
+    // An EXL3 n-gram table: per_layer_tok_embd is its I16 trellis, one ring of ple_exl3_k bits per element and row,
+    // and every row adds the F16 bias [ple_head_dim, ple_n_heads] of its hash head. Rows are decoded as they are gathered.
+    ggml_tensor * ple_exl3_bias = nullptr;
+    int32_t       ple_exl3_k    = 0;
 
     void load_arch_hparams(llama_model_loader & ml) override;
     void load_arch_tensors(llama_model_loader & ml) override;
     uint32_t graph_nodes_per_tensor() const override { return 32; }
 
+    bool load_tensors(llama_model_loader & ml) override;
+
+    // bf16 twins of the f32 weights decode reads as mat-vecs, made at load where the values are bf16-exact
+    // (LLAMA_BF16_TWINS=0 disables); bf16_twin() returns nullptr for a weight without one
+    void load_bf16_twins();
+    ggml_tensor * bf16_twin(const ggml_tensor * w) const;
+    std::map<const ggml_tensor *, ggml_tensor *> bf16_twins;
+    std::vector<std::pair<ggml_context_ptr, ggml_backend_buffer_ptr>> bf16_twin_bufs;
+
+    // the PLE rows of the batch gathered one ubatch ahead on a worker thread (LLAMA_PLE_ASYNC=0: page-cache advice only)
+    void prefetch_begin(std::unique_ptr<llama_model_prefetch> & state, const llama_batch & batch, uint32_t n_ubatch) const override;
+    void prefetch_end(llama_model_prefetch * state) const override;
+
     struct graph : public llm_build_delta_net_base {
         graph(const llm_graph_params & params);
     protected:
-        // the helpers alone, graph_mtp builds its own body
-        struct no_build {};
-        graph(const llm_graph_params & params, no_build) :
-            llm_build_delta_net_base(params) {}
+        // members only, no trunk: graph_mtp builds its own single block
+        graph(const llm_graph_params & params, bool mtp);
 
         // HC replaces every layer norm: residual is [n_embd, hc, n_tokens]
-        struct hc_mix {
-            ggml_tensor * cur;     // the mixed [n_embd, T] stream
-            ggml_tensor * inject;  // [hc, T] scatter weights, null when the inject weights are null
-        };
-
-        hc_mix build_hc_mix(
+        ggml_tensor * build_hc_mix(
                     ggml_tensor * x,
                     ggml_tensor * w_norm,
                     ggml_tensor * w_down,
                     ggml_tensor * w_up,
                     ggml_tensor * w_inject,
                     ggml_tensor * w_down_inject, // [w_down | w_inject] in one weight, can be null
+                    ggml_tensor ** inject,
                             int   il);
 
         ggml_tensor * build_hc_combine(
@@ -3176,35 +3209,54 @@ struct llama_model_qwen4exp : public llama_model_base {
                     ggml_tensor * inject,
                             int   il);
 
+        // q_first > 0 (LLAMA_FN_LAST_ATTN_TRIM, the last layer only): queries, indexer queries, selection and attention for
+        // rows [q_first, n_tokens) only; K/V and the indexer keys of every row are still stored. When the trim is taken,
+        // *tile_out_ids gets the output rows relative to q_first (the returned tensor has n_tokens - q_first rows).
         ggml_tensor * build_layer_attn(
               llm_graph_input_attn_kv * inp_attn,
   const llama_memory_hybrid_idx_context * mctx_hyb,
-          llm_graph_input_kpool * inp_kpool,
                     ggml_tensor * cur,
                     ggml_tensor * inp_pos,
-                            int   il);
+                            int * sections,
+                            int   il,
+                        int64_t   q_first = 0,
+                    ggml_tensor ** tile_out_ids = nullptr,
+                           bool   cache_only = false);
 
-        // dense self-attention over the cells the QSA mask keeps
+        // dense self-attention restricted to the cells that top_k names
         ggml_tensor * build_attn_qsa(
         llm_graph_input_attn_kv * inp,
                     ggml_tensor * q_cur,
                     ggml_tensor * k_cur,
                     ggml_tensor * v_cur,
-                    ggml_tensor * sel,
-                        int64_t   n_sel,
+                    ggml_tensor * top_k,
                           float   kq_scale,
                             int   il);
 
-        // the QSA layers share one set of k-pool inputs, see llama_memory_hybrid_idx
-        llm_graph_input_kpool * build_inp_kpool(const llama_memory_hybrid_idx_context * mctx_hyb);
+        // the QSA cache layout inputs do not depend on the layer, only on its compress ratio,
+        // so the layers sharing a ratio share one input set
+        std::map<uint32_t, llm_graph_input_qsa *> qsa_inps;
+        llm_graph_input_qsa_k * qsa_k_inp = nullptr;
 
-        // QSA: the additive mask [n_kv, n_tokens] of the top blocks and the tail
-        ggml_tensor * build_qsa_sel(
+        // QSA: store this ubatch's raw indexer keys in the indexer cache (no selection)
+        void build_qsa_store_k(
   const llama_memory_hybrid_idx_context * mctx_hyb,
-          llm_graph_input_kpool * inp_kpool,
+                    ggml_tensor * cur,
+                            int   il);
+
+        // QSA: token indices this layer's queries may attend to, or nullptr for dense
+        // q_first > 0: the selection for query rows [q_first, n_tokens) only (q_first a multiple of the score strip),
+        // with q_pos their positions; the indexer keys of every row are stored as before
+        ggml_tensor * build_qsa_top_k(
+  const llama_memory_hybrid_idx_context * mctx_hyb,
                     ggml_tensor * cur,
                     ggml_tensor * inp_pos,
-                            int   il);
+                    ggml_tensor * kq_mask,
+                            int * sections,
+                            int   il,
+                        int64_t   q_first = 0,
+                    ggml_tensor * q_pos = nullptr,
+                           bool   cache_only = false);
 
         ggml_tensor * build_layer_attn_linear(
              llm_graph_input_rs * inp,
@@ -3223,6 +3275,12 @@ struct llama_model_qwen4exp : public llama_model_base {
 
         // build_rs writes the state tensor in place, so one gather per cache tensor is reused
         std::map<ggml_tensor *, ggml_tensor *> rs_rows;
+
+        // padded f16 destinations (LLAMA_HC_XN_PAD / LLAMA_GDN_NORM_PAD), one per graph: graph leaves are allocated before the
+        // first node, so per-layer buffers would all stay resident (2.8 GB of Flash-Next's 5.3 GB compute buffer at ub 2048)
+        ggml_tensor * hc_xn_pad_buf    = nullptr;
+        ggml_tensor * gdn_norm_pad_buf = nullptr;
+        ggml_tensor * pad_buf(ggml_tensor ** slot, int64_t ne0, int64_t ne1, const char * name);
 
         // one conv history per cache tensor: delta-net and PLE each have their own
         ggml_tensor * build_conv_state_at(
@@ -3248,7 +3306,6 @@ struct llama_model_qwen4exp : public llama_model_base {
                             int   il);
     };
 
-    // MTP draft head: one QSA block after the trunk, fed by the trunk's hc-wide residual
     struct graph_mtp : public graph {
         graph_mtp(const llm_graph_params & params);
     };

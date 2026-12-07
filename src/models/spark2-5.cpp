@@ -104,7 +104,7 @@ llama_model_spark2_5::graph::graph(const llm_graph_params & params) : llm_graph_
         cur = ggml_reshape_2d(ctx0, cur, n_embd_head * n_head_i, n_tokens_i);
         cb(cur, "attn_gated", il);
 
-        cur = build_lora_mm(model.layers[il].wo, cur);
+        cur = build_lora_mm(model.layers[il].wo, cur, model.layers[il].wo_s);
         cb(cur, "attn_out_proj", il);
 
         ggml_tensor * ffn_inp = ggml_add(ctx0, cur, inpSA);

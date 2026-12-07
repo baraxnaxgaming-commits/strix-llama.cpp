@@ -148,7 +148,7 @@ llama_model_muse_spark::graph::graph(const llm_graph_params & params)
             cur = ggml_mul(ctx0, cur, gate);
             cb(cur, "attn_gated", il);
 
-            cur = build_lora_mm(model.layers[il].wo, cur);
+            cur = build_lora_mm(model.layers[il].wo, cur, model.layers[il].wo_s);
             cb(cur, "attn_o_proj", il);
         }
 
@@ -186,7 +186,9 @@ llama_model_muse_spark::graph::graph(const llm_graph_params & params)
                 (llama_expert_gating_func_type) hparams.expert_gating_func,
                 il,
                 router_logits,
-                nullptr, nullptr,
+                nullptr, // gate_up_exps
+                nullptr, nullptr, nullptr, // up/gate/down_exps_s
+                nullptr, // selected_experts_in
                 model.layers[il].ffn_post_exp_norm, hparams.f_post_norm_eps);
         cb(moe_out, "ffn_moe_out", il);
 
@@ -213,7 +215,7 @@ llama_model_muse_spark::graph::graph(const llm_graph_params & params)
     cb(cur, "result_norm", -1);
     res->t_embd = cur;
 
-    cur = build_lora_mm(model.output, cur);
+    cur = build_lora_mm(model.output, cur, model.output_s);
     cur = ggml_scale(ctx0, cur, hparams.f_logit_scale);
 
     if (hparams.f_final_logit_softcapping) {

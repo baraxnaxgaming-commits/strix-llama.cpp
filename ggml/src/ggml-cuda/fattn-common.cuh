@@ -20,6 +20,17 @@
 // The macro on the following line shifts it by a factor of 2**3=8, as was needed to fix https://github.com/ggml-org/llama.cpp/issues/18606 .
 #define FATTN_KQ_MAX_OFFSET (3.0f*0.6931f)
 
+#if defined(GGML_USE_HIP)
+#define GGML_FATTN_NB32_T int32_t
+#else
+#define GGML_FATTN_NB32_T int64_t
+#endif // defined(GGML_USE_HIP)
+
+// kv_rows is now an unconditional kernel parameter (upstream feature), so these macros expand on all platforms.
+#define GGML_FATTN_KV_ROWS_PARAM const int * __restrict__ KV_rows_ptr,
+#define GGML_FATTN_KV_ROWS_ARG(x) x,
+#define GGML_FATTN_KV_ROWS_LOCAL
+
 struct fattn_bias_indexed {
     const float   * bias;
     const int32_t * bias_idxs;
@@ -64,7 +75,7 @@ using fattn_kernel_t = void (*)(
                             const int32_t s11,  const int32_t s12,  const int64_t s13,
                             const int32_t s21,  const int32_t s22,  const int64_t s23,
                             const int32_t ne31, const int32_t ne32, const int32_t ne33,
-                            const int32_t s31,  const int64_t s32,  const int64_t s33,
+                            const int32_t s31,  const GGML_FATTN_NB32_T s32,  const int64_t s33,
         const fattn_bias_indexed bias);
 
 typedef float (*vec_dot_KQ_t)(
@@ -1583,6 +1594,12 @@ void launch_fattn(
             }
         }
 
+        if constexpr (ncols2 == 3) {
+            if (GGML_CUDA_CC_IS_RDNA3_5(cc)) {
+                parallel_blocks = std::min(18, ntiles_KV);
+            }
+        }
+
         blocks_num.x = ntiles_x;
         blocks_num.y = parallel_blocks;
         blocks_num.z = ntiles_z_gqa*K->ne[2]*Q->ne[3];
@@ -1624,7 +1641,7 @@ void launch_fattn(
         mask ? ((const half *) mask->data) : nullptr,
         sinks ? ((const float *) sinks->data) : nullptr,
         KV_max.ptr,
-        kv_rows ? (const int *) kv_rows->data : nullptr,
+        GGML_FATTN_KV_ROWS_ARG(kv_rows ? (const int *) kv_rows->data : nullptr)
         !stream_k && parallel_blocks > 1 ? dst_tmp.ptr : (float *) KQV->data, dst_tmp_meta.ptr,
         scale, max_bias, m0, m1, n_head_log2, logit_softcap,
         Q->ne[0], ne01, Q->ne[2], Q->ne[3],
@@ -1680,7 +1697,8 @@ void launch_fattn(
                  Q->ne[1], Q->ne[2], gqa_ratio, total_work,
                  fd_k_j_z_ne12, fd_k_j_z, fd_k_j, fd_k);
         }
-    } else if (parallel_blocks > 1) {
+    }
+    if (!stream_k && parallel_blocks > 1) {
         const dim3 block_dim_combine(DV, 1, 1);
         const dim3 blocks_num_combine(Q->ne[1], Q->ne[2], Q->ne[3]);
         const size_t nbytes_shared_combine = parallel_blocks*sizeof(float2);

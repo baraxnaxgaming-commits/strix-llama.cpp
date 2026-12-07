@@ -50,6 +50,16 @@ layout (binding = 3) readonly buffer I {uvec2 data_i[];};
 
 #endif
 
+// f16 builds (D_F16): the store equals the unfused chain (f32 result stored, then converted to f16). Written plainly, the
+// compiler may fold the last f32 multiply and the conversion into one single-rounding mixed-precision op (~6 in 1e5 values
+// one ulp off); the value goes through an XOR with a push-constant zero first (param3 = num_partials, 0 on every f16 path).
+#ifdef D_F16
+float16_t store_d16(const float x) { return float16_t(uintBitsToFloat(floatBitsToUint(x) ^ uint(p.param3))); }
+#define STORE_D(x) store_d16(float(x))
+#else
+#define STORE_D(x) D_TYPE(x)
+#endif
+
 layout (constant_id = 1) const bool do_multiply = false;
 #if RMS_NORM_ADD_FUSION
 layout (constant_id = 2) const bool do_post_multiply = false;
@@ -162,7 +172,11 @@ void rms_norm(uint num_iters) {
                             value *= FLOAT_TYPE(data_e[0]);
                         }
 #endif
+#ifdef D_F16
+                        data_d[d_offset + col] = STORE_D(value);
+#else
                         data_d[d_offset + col] = FLOAT_TO_D(value);
+#endif
                     }
                 } else {
                     [[unroll]] for (uint col = tid, idx = 0; idx < num_iters; col += BLOCK_SIZE, ++idx) {
@@ -176,7 +190,11 @@ void rms_norm(uint num_iters) {
                             value *= FLOAT_TYPE(data_e[0]);
                         }
 #endif
+#ifdef D_F16
+                        data_d[d_offset + col] = STORE_D(value);
+#else
                         data_d[d_offset + col] = FLOAT_TO_D(value);
+#endif
                     }
                 }
             } else {
@@ -184,7 +202,11 @@ void rms_norm(uint num_iters) {
                     if (col >= ncols) {
                         continue;
                     }
+#ifdef D_F16
+                    data_d[d_offset + col] = STORE_D(scale * FLOAT_TYPE(data_a[a_offset + col]));
+#else
                     data_d[d_offset + col] = FLOAT_TO_D(scale * FLOAT_TYPE(A_TO_FLOAT(data_a[a_offset + col])));
+#endif
                 }
             }
 #endif

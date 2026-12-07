@@ -598,6 +598,18 @@ class Keys:
         INVERSE_WEIGHT_NAMES = "prism.hadamard.inverse_weight_names"
         GDN_V_GROUPED        = "prism.hadamard.gdn_v_grouped"
 
+    class AgentionTrellis:
+        STATE_BITS = "agention.trellis.state_bits"  # uint32; TQ2_T / TQK / TQP files must say 15
+
+    class Exl3:
+        VERSION             = "exl3.version"
+        CODEBOOK            = "exl3.codebook"
+        HADAMARD_SIZE       = "exl3.hadamard_size"
+        ROWS_VERSION        = "exl3.rows.version"
+        PERMUTATION         = "exl3.permutation"
+        PERMUTED_TENSORS    = "exl3.permuted_tensors"
+        SOURCE_QUANT_CONFIG = "exl3.source.quantization_config"
+
 
 #
 # recommended mapping of model tensor names for storage in gguf
@@ -1539,6 +1551,8 @@ class MODEL_TENSOR(IntEnum):
     NEXTN_HC_HEAD_NORM     = auto()
     NEXTN_HC_HEAD_DOWN     = auto()
     NEXTN_HC_HEAD_UP       = auto()
+    NEXTN_E_PROJ           = auto() # eh_proj in two parts (EXL3 qwen4exp)
+    NEXTN_H_PROJ           = auto()
     # eagle3
     FC                     = auto()  # feature fusion layer
     D2T                    = auto()  # draft to target vocabulary mapping
@@ -2615,6 +2629,8 @@ TENSOR_NAMES: dict[MODEL_TENSOR, str] = {
     MODEL_TENSOR.NEXTN_HC_HEAD_NORM:        "blk.{bid}.nextn.hc_head_norm",
     MODEL_TENSOR.NEXTN_HC_HEAD_DOWN:        "blk.{bid}.nextn.hc_head_down",
     MODEL_TENSOR.NEXTN_HC_HEAD_UP:          "blk.{bid}.nextn.hc_head_up",
+    MODEL_TENSOR.NEXTN_E_PROJ:              "blk.{bid}.nextn.e_proj",
+    MODEL_TENSOR.NEXTN_H_PROJ:              "blk.{bid}.nextn.h_proj",
     MODEL_TENSOR.FC:                        "fc",
     MODEL_TENSOR.DSPARK_MARKOV_W1:          "markov_w1",
     MODEL_TENSOR.DSPARK_MARKOV_W2:          "markov_w2",
@@ -4010,6 +4026,9 @@ MODEL_TENSORS: dict[MODEL_ARCH, list[MODEL_TENSOR]] = {
         MODEL_TENSOR.NEXTN_HC_HEAD_NORM,
         MODEL_TENSOR.NEXTN_HC_HEAD_DOWN,
         MODEL_TENSOR.NEXTN_HC_HEAD_UP,
+        # EXL3: fc_embedding and fc_hidden stay two linears
+        MODEL_TENSOR.NEXTN_E_PROJ,
+        MODEL_TENSOR.NEXTN_H_PROJ,
     ],
     MODEL_ARCH.PLAMO: [
         MODEL_TENSOR.TOKEN_EMBD,
@@ -6354,6 +6373,7 @@ MODEL_TENSORS: dict[MODEL_ARCH, list[MODEL_TENSOR]] = {
     MODEL_ARCH.LFM2MOE: [
         MODEL_TENSOR.TOKEN_EMBD,
         MODEL_TENSOR.TOKEN_EMBD_NORM,
+        MODEL_TENSOR.OUTPUT, # an untied head (EXL3 checkpoints store one)
         MODEL_TENSOR.SHORTCONV_CONV,
         MODEL_TENSOR.SHORTCONV_INPROJ,
         MODEL_TENSOR.SHORTCONV_OUTPROJ,
@@ -7620,7 +7640,20 @@ class GGMLQuantizationType(IntEnum):
     MXFP4   = 39
     NVFP4   = 40
     Q1_0    = 41
+    Q4_0_ROCMFP4      = 100
+    Q4_0_ROCMFP4_FAST = 101
+    Q6_0_ROCMFPX      = 102
+    Q8_0_ROCMFPX      = 103
+    Q3_0_ROCMFPX      = 104
+    Q2_0_ROCMFPX      = 107
     Q2_0    = 42
+    PTQ1_0  = 143
+    TQ2_T   = 144
+    TQK6    = 145
+    TQK7    = 146
+    TQP5    = 147
+    TQP6    = 148
+    TQP7    = 149
     F8_E4M3 = 43
 
 
@@ -7679,6 +7712,30 @@ class LlamaFileType(IntEnum):
     MOSTLY_Q1_0          = 40  # except 1d tensors
     MOSTLY_Q2_0          = 41  # except 1d tensors
     MOSTLY_F8_E4M3       = 42  # except 1d tensors
+
+    MOSTLY_Q4_0_ROCMFP4          = 100
+    MOSTLY_Q4_0_ROCMFP4_LEAN     = 101
+    MOSTLY_Q4_0_ROCMFP4_COHERENT = 102
+    MOSTLY_Q4_0_ROCMFP4_FAST     = 103
+    MOSTLY_Q4_0_ROCMFP4_FAST_COHERENT = 104
+    MOSTLY_Q4_0_ROCMFP4_STRIX    = 105
+    MOSTLY_Q4_0_ROCMFP4_STRIX_LEAN = 106
+    MOSTLY_Q6_0_ROCMFPX          = 110
+    MOSTLY_Q8_0_ROCMFPX          = 111
+    MOSTLY_Q3_0_ROCMFPX          = 112
+    MOSTLY_Q3_0_ROCMFPX_AGENT    = 113
+    MOSTLY_Q6_0_ROCMFPX_AGENT    = 114
+    MOSTLY_Q8_0_ROCMFPX_AGENT    = 115
+    MOSTLY_Q6_0_ROCMFPX_LEAN     = 116
+    MOSTLY_Q6_0_ROCMFPX_AGENT_LEAN = 117
+    MOSTLY_Q2_0_ROCMFPX  = 119  # as in charlie12345/ROCmFPX (ciru-ai uses 122 and puts Q7_0_ROCMFPX here)
+    MOSTLY_PTQ1_0        = 143  # except 1d tensors
+    MOSTLY_TQ2_T         = 144  # except 1d tensors
+    MOSTLY_TQK6          = 145  # except 1d tensors
+    MOSTLY_TQK7          = 146  # except 1d tensors
+    MOSTLY_TQP5          = 147  # except 1d tensors
+    MOSTLY_TQP6          = 148  # except 1d tensors
+    MOSTLY_TQP7          = 149  # except 1d tensors
 
     GUESSED              = 1024  # not specified in the model file
 
@@ -7872,7 +7929,20 @@ GGML_QUANT_SIZES: dict[GGMLQuantizationType, tuple[int, int]] = {
     GGMLQuantizationType.MXFP4:   (32, 1 + 16),
     GGMLQuantizationType.NVFP4:   (64, 4 + 32),
     GGMLQuantizationType.Q1_0:    (128, 2 + 16),
+    GGMLQuantizationType.Q4_0_ROCMFP4:      (32, 2 + 16),
+    GGMLQuantizationType.Q4_0_ROCMFP4_FAST: (32, 1 + 16),
+    GGMLQuantizationType.Q6_0_ROCMFPX:      (32, 24 + 2),
+    GGMLQuantizationType.Q8_0_ROCMFPX:      (32, 32 + 1),
+    GGMLQuantizationType.Q3_0_ROCMFPX:      (32, 12 + 2),
+    GGMLQuantizationType.Q2_0_ROCMFPX:      (32, 8 + 2),
     GGMLQuantizationType.Q2_0:    (64, 2 + 16),
+    GGMLQuantizationType.PTQ1_0:  (128, 24 + 2 + 2),
+    GGMLQuantizationType.TQ2_T:   (128, 2 + 32),
+    GGMLQuantizationType.TQK6:    (128, 2 + 24),
+    GGMLQuantizationType.TQK7:    (128, 2 + 28),
+    GGMLQuantizationType.TQP5:    (128, 2 + 40),
+    GGMLQuantizationType.TQP6:    (128, 2 + 48),
+    GGMLQuantizationType.TQP7:    (128, 2 + 56),
     GGMLQuantizationType.F8_E4M3: (1, 1),
 }
 

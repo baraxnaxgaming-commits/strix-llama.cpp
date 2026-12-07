@@ -40,7 +40,7 @@ static __global__ void flash_attn_ext_vec(
                             const int32_t s11,  const int32_t s12,  const int64_t s13,
                             const int32_t s21,  const int32_t s22,  const int64_t s23,
                             const int32_t ne31, const int32_t ne32, const int32_t ne33,
-                            const int32_t s31,  const int64_t s32,  const int64_t s33,
+                            const int32_t s31,  const GGML_FATTN_NB32_T s32,  const int64_t s33,
         const fattn_bias_indexed bias) {
     ggml_cuda_pdl_lc();
 #ifdef FLASH_ATTN_AVAILABLE
@@ -54,7 +54,12 @@ static __global__ void flash_attn_ext_vec(
     float2      * GGML_CUDA_RESTRICT dst_meta = dst_meta_ptr;
 
     // Skip unused kernel variants for faster compilation:
-    if (use_logit_softcap && !(D == 128 || D == 256)) {
+#if defined(GGML_USE_HIP)
+    constexpr bool fp8_kv = type_K == GGML_TYPE_F8_E4M3 || type_V == GGML_TYPE_F8_E4M3;
+#else
+    constexpr bool fp8_kv = false;
+#endif // defined(GGML_USE_HIP)
+    if (fp8_kv || (use_logit_softcap && !(D == 128 || D == 256))) {
         GGML_UNUSED_VARS(Q, K, V, mask, sinks, KV_max, dst, dst_meta, scale,
             max_bias, m0, m1, n_head_log2, logit_softcap,
             ne00, ne01, ne02, ne03,

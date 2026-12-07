@@ -425,7 +425,7 @@ ggml_tensor * llama_model_clef::graph::build_layer_attn(
 
     cur = ggml_mul(ctx0, cur, ggml_sigmoid(ctx0, gate));
 
-    cur = build_lora_mm(model.layers[il].wo, cur);
+    cur = build_lora_mm(model.layers[il].wo, cur, model.layers[il].wo_s);
     cb(cur, "attn_output", il);
 
     return cur;
@@ -444,16 +444,16 @@ ggml_tensor * llama_model_clef::graph::build_layer_attn_linear(
     const int64_t head_v_dim  = d_inner / num_v_heads;
     const int64_t n_seqs      = 1;
 
-    ggml_tensor * qkv_mixed = build_lora_mm(layer.wqkv, cur);
+    ggml_tensor * qkv_mixed = build_lora_mm(layer.wqkv, cur, layer.wqkv_s);
     qkv_mixed = ggml_reshape_3d(ctx0, qkv_mixed, qkv_mixed->ne[0], n_tokens, n_seqs);
 
-    ggml_tensor * z = build_lora_mm(layer.wqkv_gate, cur);
+    ggml_tensor * z = build_lora_mm(layer.wqkv_gate, cur, layer.wqkv_gate_s);
 
-    ggml_tensor * beta = build_lora_mm(layer.ssm_beta, cur);
+    ggml_tensor * beta = build_lora_mm(layer.ssm_beta, cur, layer.ssm_beta_s);
     beta = ggml_reshape_4d(ctx0, beta, 1, num_v_heads, n_tokens, n_seqs);
     beta = ggml_sigmoid(ctx0, beta);
 
-    ggml_tensor * alpha = build_lora_mm(layer.ssm_alpha, cur);
+    ggml_tensor * alpha = build_lora_mm(layer.ssm_alpha, cur, layer.ssm_alpha_s);
     alpha = ggml_reshape_3d(ctx0, alpha, num_v_heads, n_tokens, n_seqs);
 
     ggml_tensor * gate = ggml_softplus(ctx0, ggml_add(ctx0, alpha, layer.ssm_dt));
@@ -497,7 +497,7 @@ ggml_tensor * llama_model_clef::graph::build_layer_attn_linear(
 
     output = ggml_reshape_3d(ctx0, output, head_v_dim * num_v_heads, n_tokens, n_seqs);
 
-    cur = build_lora_mm(layer.ssm_out, output);
+    cur = build_lora_mm(layer.ssm_out, output, layer.ssm_out_s);
     cb(cur, "linear_attn_out", il);
 
     return ggml_reshape_2d(ctx0, cur, n_embd, n_tokens);

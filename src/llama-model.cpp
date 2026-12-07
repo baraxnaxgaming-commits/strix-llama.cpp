@@ -23,6 +23,7 @@
 #include "models/models.h"
 
 #include "ggml.h"
+#include "ggml-alloc.h"
 #include "ggml-cpp.h"
 
 #include <algorithm>
@@ -34,6 +35,7 @@
 #include <cmath>
 #include <functional>
 #include <map>
+#include <mutex>
 #include <numeric>
 #include <regex>
 #include <sstream>
@@ -538,21 +540,6 @@ struct ggml_backend_meta_split_state llama_meta_device_get_split_state(const str
             return ret;
         };
 
-        // a Gemma 4 assistant (MTP) model shares the KV cache of the last target layer with own KV of each SWA type,
-        //     but it cannot see the target's layer layout when its weights are split,
-        //     so count the layers with own KV from the end for the target: the shared layers then always get rotation 0
-        auto get_il_eff_kv = [&](const size_t il){
-            if (ud->model->arch != LLM_ARCH_GEMMA4) {
-                return get_il_eff(il);
-            }
-            size_t ret = 0;
-            const bool il_is_swa = hparams.is_swa(il);
-            for (size_t il_next = il + 1; il_next < hparams.n_layer(); il_next++) {
-                ret += hparams.has_kv(il_next) && hparams.is_swa(il_next) == il_is_swa;
-            }
-            return ret;
-        };
-
         uint32_t il;
         std::string prefix;
         size_t rotation;
@@ -562,19 +549,14 @@ struct ggml_backend_meta_split_state llama_meta_device_get_split_state(const str
             prefix = tensor_name.substr(0, length_prefix + 1);
             il = std::stoull(tensor_name.substr(4, length_prefix));
             const bool is_attn = tensor_name.compare(prefix.size(), 5, "attn_") == 0;
-            if (is_attn && ud->model->arch == LLM_ARCH_GEMMA4_ASSISTANT) {
-                // the assistant reads the KV of the last target layer with own KV and the same SWA type, see get_il_eff_kv
-                rotation = 0;
-            } else {
-                // attention heads must be on the same device as the KV of the source layer
-                rotation = (is_attn ? get_il_eff_kv(hparams.kv_source(il)) : get_il_eff(il)) % ud->n_devices;
-            }
+            // attention heads must be on the same device as the KV of the source layer
+            rotation = get_il_eff(is_attn ? hparams.kv_source(il) : il) % ud->n_devices;
         } else if (tensor_name.substr(0, 6) == "cache_") {
             const size_t layer_index_start = tensor_name.find("_l", 6);
             GGML_ASSERT(layer_index_start != std::string::npos);
             il = std::stoull(tensor_name.substr(layer_index_start + 2));
             prefix = "blk." + std::to_string(il) + ".";
-            rotation = get_il_eff_kv(il) % ud->n_devices;
+            rotation = get_il_eff(il) % ud->n_devices;
         } else {
             il = 0;
             rotation = hparams.n_layer() % ud->n_devices;
@@ -1478,7 +1460,6 @@ struct llama_model::impl {
 
     // model memory mapped files
     llama_mmaps mappings;
-    std::vector<std::string> mapping_paths;
 
     // objects representing data potentially being locked in memory
     llama_mlocks mlock_bufs;
@@ -1502,6 +1483,10 @@ struct llama_model::impl {
     bool has_tensor_overrides;
 
     std::vector<float> tensor_split_owned;
+
+    // MTP draft vocabulary subsets by (n_keep, buffer type), alive while a context holds one
+    std::mutex mtp_draft_mutex;
+    std::map<std::pair<int32_t, ggml_backend_buffer_type_t>, std::weak_ptr<const llama_mtp_draft_vocab>> mtp_draft_cache;
 };
 
 bool llama_prec_policy::apply(ggml_tensor * res, const ggml_tensor * w) const {
@@ -1616,6 +1601,7 @@ void llama_model_base::load_hparams(llama_model_loader & ml) {
     }
 
     load_hparams_hadamard(ml);
+    load_hparams_exl3(ml);
 
     // get general kv
     ml.get_key(LLM_KV_GENERAL_NAME, name, false);
@@ -1961,8 +1947,14 @@ bool llama_model_base::load_tensors(llama_model_loader & ml) {
     };
 
     // assign the input layer
-    // there is very little benefit to offloading the input layer, so always keep it on the CPU
     pimpl->dev_input = { cpu_dev, &pimpl->cpu_buft_list };
+    if (act_gpu_layers > 0 && (arch == LLM_ARCH_INKLING2_LOOP ||
+            (arch == LLM_ARCH_DFLASH && ml.get_tensor_meta("mask_embd.weight")))) {
+        const auto first = get_layer_buft_list(i_gpu_start);
+        if (llama_backend_has_feature(first.dev, "DEVICE_TOKEN_EMBEDDINGS")) {
+            pimpl->dev_input = first;
+        }
+    }
 
     // assign the repeating layers to the devices according to the splits
     pimpl->dev_layer.resize(n_layer_all);
@@ -2003,6 +1995,161 @@ bool llama_model_base::load_tensors(llama_model_loader & ml) {
                     throw std::runtime_error(format("KV cache scales for layer %d must be F32", i));
                 }
             }
+
+            // attention weight scales (per-tensor, shape {1})
+            if (!layer.wq_s && layer.wq) {
+                layer.wq_s = create_tensor(tn(LLM_TENSOR_ATTN_Q,   "scale", i), {1}, TENSOR_NOT_REQUIRED);
+            }
+            if (!layer.wk_s && layer.wk) {
+                layer.wk_s = create_tensor(tn(LLM_TENSOR_ATTN_K,   "scale", i), {1}, TENSOR_NOT_REQUIRED);
+            }
+            if (!layer.wv_s && layer.wv) {
+                layer.wv_s = create_tensor(tn(LLM_TENSOR_ATTN_V,   "scale", i), {1}, TENSOR_NOT_REQUIRED);
+            }
+            if (!layer.wo_s && layer.wo) {
+                layer.wo_s = create_tensor(tn(LLM_TENSOR_ATTN_OUT, "scale", i), {1}, TENSOR_NOT_REQUIRED);
+            }
+            if (!layer.wqkv_s && layer.wqkv) {
+                layer.wqkv_s = create_tensor(tn(LLM_TENSOR_ATTN_QKV, "scale", i), {1}, TENSOR_NOT_REQUIRED);
+            }
+            if (!layer.wqkv_gate_s && layer.wqkv_gate) {
+                layer.wqkv_gate_s = create_tensor(tn(LLM_TENSOR_ATTN_GATE, "scale", i), {1}, TENSOR_NOT_REQUIRED);
+            }
+
+            // dense FFN weight scales (per-tensor, shape {1})
+            if (!layer.ffn_gate_s && layer.ffn_gate) {
+                layer.ffn_gate_s = create_tensor(tn(LLM_TENSOR_FFN_GATE, "scale", i), {1}, TENSOR_NOT_REQUIRED);
+            }
+            if (!layer.ffn_down_s && layer.ffn_down) {
+                layer.ffn_down_s = create_tensor(tn(LLM_TENSOR_FFN_DOWN, "scale", i), {1}, TENSOR_NOT_REQUIRED);
+            }
+            if (!layer.ffn_up_s && layer.ffn_up) {
+                layer.ffn_up_s = create_tensor(tn(LLM_TENSOR_FFN_UP, "scale", i), {1}, TENSOR_NOT_REQUIRED);
+            }
+            if (!layer.ffn_gate_shexp_s && layer.ffn_gate_shexp) {
+                layer.ffn_gate_shexp_s = create_tensor(tn(LLM_TENSOR_FFN_GATE_SHEXP, "scale", i), {1}, TENSOR_NOT_REQUIRED);
+            }
+            if (!layer.ffn_down_shexp_s && layer.ffn_down_shexp) {
+                layer.ffn_down_shexp_s = create_tensor(tn(LLM_TENSOR_FFN_DOWN_SHEXP, "scale", i), {1}, TENSOR_NOT_REQUIRED);
+            }
+            if (!layer.ffn_up_shexp_s && layer.ffn_up_shexp) {
+                layer.ffn_up_shexp_s = create_tensor(tn(LLM_TENSOR_FFN_UP_SHEXP, "scale", i), {1}, TENSOR_NOT_REQUIRED);
+            }
+
+            // MoE expert weight scales (per-expert, shape {n_expert})
+            if (!layer.ffn_gate_exps_s && layer.ffn_gate_exps) {
+                layer.ffn_gate_exps_s = create_tensor(tn(LLM_TENSOR_FFN_GATE_EXPS, "scale", i), {n_expert}, TENSOR_NOT_REQUIRED);
+            }
+            if (!layer.ffn_down_exps_s && layer.ffn_down_exps) {
+                layer.ffn_down_exps_s = create_tensor(tn(LLM_TENSOR_FFN_DOWN_EXPS, "scale", i), {n_expert}, TENSOR_NOT_REQUIRED);
+            }
+            if (!layer.ffn_up_exps_s && layer.ffn_up_exps) {
+                layer.ffn_up_exps_s = create_tensor(tn(LLM_TENSOR_FFN_UP_EXPS, "scale", i), {n_expert}, TENSOR_NOT_REQUIRED);
+                if (layer.ffn_up_exps_s && layer.ffn_gate_up_exps) {
+                    throw std::runtime_error(format("ffn_up_exps.scale and ffn_gate_up_exps.weight both exist for layer %d", i));
+                }
+            }
+            if (!layer.ffn_up_exps_s && layer.ffn_gate_up_exps) {
+                layer.ffn_up_exps_s = create_tensor(tn(LLM_TENSOR_FFN_GATE_UP_EXPS, "scale", i), {n_expert}, TENSOR_NOT_REQUIRED);
+            }
+
+            // recurrent / linear-attention weight scales (per-tensor, shape {1})
+            if (!layer.ssm_in_s && layer.ssm_in) {
+                layer.ssm_in_s = create_tensor(tn(LLM_TENSOR_SSM_IN, "scale", i), {1}, TENSOR_NOT_REQUIRED);
+            }
+            if (!layer.ssm_out_s && layer.ssm_out) {
+                layer.ssm_out_s = create_tensor(tn(LLM_TENSOR_SSM_OUT, "scale", i), {1}, TENSOR_NOT_REQUIRED);
+            }
+            if (!layer.ssm_alpha_s && layer.ssm_alpha) {
+                layer.ssm_alpha_s = create_tensor(tn(LLM_TENSOR_SSM_ALPHA, "scale", i), {1}, TENSOR_NOT_REQUIRED);
+            }
+            if (!layer.ssm_beta_s && layer.ssm_beta) {
+                layer.ssm_beta_s = create_tensor(tn(LLM_TENSOR_SSM_BETA, "scale", i), {1}, TENSOR_NOT_REQUIRED);
+            }
+            if (!layer.nextn.eh_proj_s && layer.nextn.eh_proj) {
+                layer.nextn.eh_proj_s = create_tensor(tn(LLM_TENSOR_NEXTN_EH_PROJ, "scale", i), {1}, TENSOR_NOT_REQUIRED);
+            }
+            if (!layer.nextn.shared_head_head_s && layer.nextn.shared_head_head) {
+                layer.nextn.shared_head_head_s = create_tensor(tn(LLM_TENSOR_NEXTN_SHARED_HEAD_HEAD, "scale", i), {1}, TENSOR_NOT_REQUIRED);
+            }
+
+            // input scales
+            if (!layer.wq_in_s && layer.wq) {
+                layer.wq_in_s = create_tensor(tn(LLM_TENSOR_ATTN_Q,   "input_scale", i), {1}, TENSOR_NOT_REQUIRED);
+            }
+            if (!layer.wk_in_s && layer.wk) {
+                layer.wk_in_s = create_tensor(tn(LLM_TENSOR_ATTN_K,   "input_scale", i), {1}, TENSOR_NOT_REQUIRED);
+            }
+            if (!layer.wv_in_s && layer.wv) {
+                layer.wv_in_s = create_tensor(tn(LLM_TENSOR_ATTN_V,   "input_scale", i), {1}, TENSOR_NOT_REQUIRED);
+            }
+            if (!layer.wo_in_s && layer.wo) {
+                layer.wo_in_s = create_tensor(tn(LLM_TENSOR_ATTN_OUT, "input_scale", i), {1}, TENSOR_NOT_REQUIRED);
+            }
+            if (!layer.wqkv_in_s && layer.wqkv) {
+                layer.wqkv_in_s = create_tensor(tn(LLM_TENSOR_ATTN_QKV, "input_scale", i), {1}, TENSOR_NOT_REQUIRED);
+            }
+            if (!layer.wqkv_gate_in_s && layer.wqkv_gate) {
+                layer.wqkv_gate_in_s = create_tensor(tn(LLM_TENSOR_ATTN_GATE, "input_scale", i), {1}, TENSOR_NOT_REQUIRED);
+            }
+            if (!layer.ffn_gate_in_s && layer.ffn_gate) {
+                layer.ffn_gate_in_s = create_tensor(tn(LLM_TENSOR_FFN_GATE, "input_scale", i), {1}, TENSOR_NOT_REQUIRED);
+            }
+            if (!layer.ffn_down_in_s && layer.ffn_down) {
+                layer.ffn_down_in_s = create_tensor(tn(LLM_TENSOR_FFN_DOWN, "input_scale", i), {1}, TENSOR_NOT_REQUIRED);
+            }
+            if (!layer.ffn_up_in_s && layer.ffn_up) {
+                layer.ffn_up_in_s = create_tensor(tn(LLM_TENSOR_FFN_UP, "input_scale", i), {1}, TENSOR_NOT_REQUIRED);
+            }
+            if (!layer.ffn_gate_exps_in_s && layer.ffn_gate_exps) {
+                layer.ffn_gate_exps_in_s = create_tensor(tn(LLM_TENSOR_FFN_GATE_EXPS, "input_scale", i), {n_expert}, TENSOR_NOT_REQUIRED);
+            }
+            if (!layer.ffn_down_exps_in_s && layer.ffn_down_exps) {
+                layer.ffn_down_exps_in_s = create_tensor(tn(LLM_TENSOR_FFN_DOWN_EXPS, "input_scale", i), {n_expert}, TENSOR_NOT_REQUIRED);
+            }
+            if (!layer.ffn_up_exps_in_s && layer.ffn_up_exps) {
+                layer.ffn_up_exps_in_s = create_tensor(tn(LLM_TENSOR_FFN_UP_EXPS, "input_scale", i), {n_expert}, TENSOR_NOT_REQUIRED);
+            }
+            if (!layer.ffn_gate_shexp_in_s && layer.ffn_gate_shexp) {
+                layer.ffn_gate_shexp_in_s = create_tensor(tn(LLM_TENSOR_FFN_GATE_SHEXP, "input_scale", i), {1}, TENSOR_NOT_REQUIRED);
+            }
+            if (!layer.ffn_down_shexp_in_s && layer.ffn_down_shexp) {
+                layer.ffn_down_shexp_in_s = create_tensor(tn(LLM_TENSOR_FFN_DOWN_SHEXP, "input_scale", i), {1}, TENSOR_NOT_REQUIRED);
+            }
+            if (!layer.ffn_up_shexp_in_s && layer.ffn_up_shexp) {
+                layer.ffn_up_shexp_in_s = create_tensor(tn(LLM_TENSOR_FFN_UP_SHEXP, "input_scale", i), {1}, TENSOR_NOT_REQUIRED);
+            }
+            if (!layer.ssm_in_in_s && layer.ssm_in) {
+                layer.ssm_in_in_s = create_tensor(tn(LLM_TENSOR_SSM_IN, "input_scale", i), {1}, TENSOR_NOT_REQUIRED);
+            }
+            if (!layer.ssm_out_in_s && layer.ssm_out) {
+                layer.ssm_out_in_s = create_tensor(tn(LLM_TENSOR_SSM_OUT, "input_scale", i), {1}, TENSOR_NOT_REQUIRED);
+            }
+            if (!layer.ssm_alpha_in_s && layer.ssm_alpha) {
+                layer.ssm_alpha_in_s = create_tensor(tn(LLM_TENSOR_SSM_ALPHA, "input_scale", i), {1}, TENSOR_NOT_REQUIRED);
+            }
+            if (!layer.ssm_beta_in_s && layer.ssm_beta) {
+                layer.ssm_beta_in_s = create_tensor(tn(LLM_TENSOR_SSM_BETA, "input_scale", i), {1}, TENSOR_NOT_REQUIRED);
+            }
+            if (!layer.nextn.eh_proj_in_s && layer.nextn.eh_proj) {
+                layer.nextn.eh_proj_in_s = create_tensor(tn(LLM_TENSOR_NEXTN_EH_PROJ, "input_scale", i), {1}, TENSOR_NOT_REQUIRED);
+            }
+            if (!layer.nextn.shared_head_head_in_s && layer.nextn.shared_head_head) {
+                layer.nextn.shared_head_head_in_s = create_tensor(tn(LLM_TENSOR_NEXTN_SHARED_HEAD_HEAD, "input_scale", i), {1}, TENSOR_NOT_REQUIRED);
+            }
+        }
+        // output scales
+        if (output) {
+            // weight scale
+            if (!output_s && (ml.get_weight(tn(LLM_TENSOR_OUTPUT, "scale").str().c_str()) ||
+                              gguf_find_tensor(ml.metadata, tn(LLM_TENSOR_OUTPUT, "scale").str().c_str()) >= 0)) {
+                output_s = create_tensor(tn(LLM_TENSOR_OUTPUT, "scale"), {1}, TENSOR_NOT_REQUIRED);
+            }
+            // input scale
+            if (!output_in_s && (ml.get_weight(tn(LLM_TENSOR_OUTPUT, "input_scale").str().c_str()) ||
+                                 gguf_find_tensor(ml.metadata, tn(LLM_TENSOR_OUTPUT, "input_scale").str().c_str()) >= 0)) {
+                output_in_s = create_tensor(tn(LLM_TENSOR_OUTPUT, "input_scale"), {1}, TENSOR_NOT_REQUIRED);
+            }
         }
         post_arch_tensors(ml);
     }
@@ -2023,8 +2170,12 @@ bool llama_model_base::load_tensors(llama_model_loader & ml) {
     }
 
     load_prec_policy(ml);
+    load_tensors_exl3();
 
-    ml.init_mappings(true, use_mlock ? &pimpl->mlock_mmaps : nullptr);
+    // per-tensor activation precision policy
+    prec_policy.load(ml, *this);
+
+    ml.init_mappings(params.lazy_mode != LLAMA_LAZY_MODE_DIRECT, use_mlock ? &pimpl->mlock_mmaps : nullptr);
     pimpl->mappings.reserve(ml.mappings.size());
 
     // create the backend buffers
@@ -2176,9 +2327,8 @@ bool llama_model_base::load_tensors(llama_model_loader & ml) {
     }
 
     if (use_mmap_buffer) {
-        for (size_t idx = 0; idx < ml.mappings.size(); idx++) {
-            pimpl->mapping_paths.emplace_back(ml.files.at(idx)->path());
-            pimpl->mappings.emplace_back(std::move(ml.mappings[idx]));
+        for (auto & mapping : ml.mappings) {
+            pimpl->mappings.emplace_back(std::move(mapping));
         }
     }
 
@@ -2283,6 +2433,13 @@ void llama_model_base::load_hparams_hadamard(llama_model_loader & ml) {
             case LLM_ARCH_QWEN35:
             case LLM_ARCH_QWEN35MOE:
             case LLM_ARCH_QWEN3NEXT:
+            // qwen4exp (Qwen3.8-Flash-Next): routed experts go through build_moe_ffn ->
+            // build_lora_mm_id (gate / up / gate_up / down); llama_verify_hadamard_graph
+            // still throws if any folded weight reaches a matmul without its transform.
+            case LLM_ARCH_QWEN4EXP:
+            // inkling2_loop (Inkling-2-Mini): routed experts (fused gate_up + down) go through build_moe_ffn ->
+            // build_lora_mm_id, every pass of the looped core included; llama_verify_hadamard_graph is the backstop.
+            case LLM_ARCH_INKLING2_LOOP:
                 break;
             default:
                 throw std::runtime_error(format(
@@ -2530,6 +2687,113 @@ void llama_model_base::load_tensors_hadamard() {
             __func__, hdmd.rot.size() + hdmd.inv.size(), hdmd.inv.size(), rotations.size(), sign_tensors.size());
 }
 
+// read and check the exl3.* metadata; create_tensor then takes "<name>.exl3_trellis/_suh/_svh" for "<name>.weight"
+void llama_model_base::load_hparams_exl3(llama_model_loader & ml) {
+    uint32_t version = 0;
+    if (!ml.get_key(LLM_KV_EXL3_VERSION, version, false)) {
+        return;
+    }
+    if (version != 1) {
+        throw std::runtime_error(format("unsupported exl3.version: %u", version));
+    }
+
+    std::string codebook;
+    uint32_t    hadamard_size = 0;
+    ml.get_key(LLM_KV_EXL3_CODEBOOK, codebook);
+    ml.get_key(LLM_KV_EXL3_HADAMARD_SIZE, hadamard_size);
+    if (hadamard_size != 128) {
+        throw std::runtime_error(format("unsupported exl3.hadamard_size: %u", hadamard_size));
+    }
+    uint32_t rows_version = 0;
+    if (ml.get_key(LLM_KV_EXL3_ROWS_VERSION, rows_version, false) && rows_version != 1) {
+        throw std::runtime_error(format("unsupported exl3.rows.version: %u", rows_version));
+    }
+    static const char * codebooks[] = { "3inst", "mcg", "mul1" };
+    for (int i = 0; i < 3; i++) {
+        if (codebook == codebooks[i]) {
+            hparams.exl3_codebook = i;
+        }
+    }
+    if (hparams.exl3_codebook < 0) {
+        throw std::runtime_error(format("unknown exl3.codebook: %s", codebook.c_str()));
+    }
+
+    // a smallest linear (k = n = 128, K = 4): some device must support the op
+    {
+        ggml_init_params params = { ggml_tensor_overhead()*8, NULL, true };
+        ggml_context_ptr ctx_ptr { ggml_init(params) };
+        ggml_context * ctx = ctx_ptr.get();
+        ggml_tensor * op = ggml_exl3_mul_mat(ctx, ggml_new_tensor_3d(ctx, GGML_TYPE_I16, 64, 8, 8),
+                ggml_new_tensor_2d(ctx, GGML_TYPE_F32, 128, 1), ggml_new_tensor_1d(ctx, GGML_TYPE_F16, 128),
+                ggml_new_tensor_1d(ctx, GGML_TYPE_F16, 128), hparams.exl3_codebook);
+        bool supported = false;
+        for (size_t i = 0; i < ggml_backend_dev_count(); ++i) {
+            supported = supported || ggml_backend_dev_supports_op(ggml_backend_dev_get(i), op);
+        }
+        if (!supported) {
+            throw std::runtime_error("the model has EXL3 linears, but no backend of this build runs them (build with -DGGML_EXL3=ON)");
+        }
+    }
+
+    if (!hdmd.weight_blocks.empty() || !hdmd.inverse_blocks.empty()) {
+        throw std::runtime_error("EXL3 linears and prism.hadamard folded weights cannot be combined");
+    }
+
+    // only build_lora_mm(_id) makes the EXL3 ops: refuse archs whose graphs are not verified to use them for every linear
+    switch (arch) {
+        case LLM_ARCH_QWEN35:
+        case LLM_ARCH_LFM2MOE:
+        case LLM_ARCH_QWEN4EXP:
+            break;
+        default:
+            throw std::runtime_error(format("exl3: arch '%s' is not verified to route all linears through build_lora_mm", llm_arch_name(arch)));
+    }
+}
+
+void llama_model_base::load_tensors_exl3() {
+    if (hparams.exl3_codebook < 0) {
+        return;
+    }
+
+    std::unordered_map<std::string, ggml_tensor *> by_name;
+    for (const auto & [name, t] : tensors_by_name) {
+        by_name.emplace(name, t);
+    }
+
+    const std::string suffix = ".exl3_trellis";
+    for (const auto & [name, t] : tensors_by_name) {
+        if (name.size() <= suffix.size() || name.compare(name.size() - suffix.size(), suffix.size(), suffix) != 0) {
+            continue;
+        }
+        const std::string base = name.substr(0, name.size() - suffix.size());
+        const auto su = by_name.find(base + ".exl3_suh");
+        const auto sv = by_name.find(base + ".exl3_svh");
+        if (su == by_name.end() || sv == by_name.end()) {
+            throw std::runtime_error(format("exl3: '%s' has no scales", name.c_str()));
+        }
+        exl3.linears.emplace(t, llama_exl3_linear { su->second, sv->second });
+    }
+
+    // row tables decode to the embedding width (only the token embedding is one)
+    // an n-gram row table (with a head bias, qwen4exp PLE) is decoded by the arch on the host, never by a graph op
+    const std::string suffix_rows = ".exl3r_trellis";
+    for (const auto & [name, t] : tensors_by_name) {
+        if (name.size() <= suffix_rows.size() || name.compare(name.size() - suffix_rows.size(), suffix_rows.size(), suffix_rows) != 0) {
+            continue;
+        }
+        if (by_name.count(name.substr(0, name.size() - suffix_rows.size()) + ".exl3r_bias")) {
+            continue;
+        }
+        const auto sg = by_name.find(name.substr(0, name.size() - suffix_rows.size()) + ".exl3r_signs");
+        if (sg == by_name.end() || t != tok_embd) {
+            throw std::runtime_error(format("exl3: '%s' has no signs or is not the token embedding", name.c_str()));
+        }
+        exl3.rows.emplace(t, llama_exl3_rows { sg->second, (int64_t) hparams.n_embd });
+    }
+
+    LLAMA_LOG_INFO("%s: %zu EXL3 linears, codebook %d, %zu row tables\n", __func__, exl3.linears.size(), hparams.exl3_codebook, exl3.rows.size());
+}
+
 ggml_tensor * llama_model_base::create_tensor(llama_model_loader & ml, const LLM_TN_IMPL & tn, const std::initializer_list<int64_t> & ne, int flags) {
     const buft_list_t * buft_list_layer = nullptr;
     if (tn.bid != -1) {
@@ -2629,24 +2893,13 @@ llama_split_mode llama_model::split_mode() const {
     return params.split_mode;
 }
 
-llama_load_mode llama_model::load_mode() const {
-    return params.load_mode;
-}
-
-std::vector<llama_model::mapping> llama_model::get_mappings() const {
-    std::vector<mapping> res;
-    for (size_t i = 0; i < pimpl->mappings.size(); i++) {
-        res.push_back({ pimpl->mapping_paths[i], pimpl->mappings[i]->addr(), pimpl->mappings[i]->size() });
-    }
-    return res;
+bool llama_model::graph_depends_on_n_tokens() const {
+    return arch == LLM_ARCH_QWEN4EXP || arch == LLM_ARCH_QWEN35 || arch == LLM_ARCH_QWEN35MOE ||
+           arch == LLM_ARCH_INKLING2 || arch == LLM_ARCH_INKLING2_LOOP;
 }
 
 bool llama_model::no_alloc() const {
     return params.no_alloc;
-}
-
-bool llama_model::no_host() const {
-    return params.no_host;
 }
 
 std::map<ggml_backend_buffer_type_t, size_t> llama_model::memory_breakdown() const {
@@ -2971,6 +3224,148 @@ const ggml_tensor * llama_model::get_tensor(const char * name) const {
     }
 
     return it->second;
+}
+
+// A token id cutoff selects common tokens only if ids follow BPE merge order (an earlier merge is a more frequent pair).
+// Check it: the vocab must be BPE, and ids must increase with the rank of the first merge that makes each token.
+static bool mtp_draft_vocab_ids_follow_merge_order(const llama_vocab & vocab, std::string & why) {
+    if (vocab.get_type() != LLAMA_VOCAB_TYPE_BPE) {
+        why = "the tokenizer is not BPE";
+        return false;
+    }
+    const std::vector<std::string> merges = vocab.get_bpe_merges();
+    const int n_vocab = (int) vocab.n_tokens();
+    if (merges.size() < (size_t) n_vocab / 2) {
+        why = format("the tokenizer has only %zu merges for %d tokens", merges.size(), n_vocab);
+        return false;
+    }
+    std::vector<uint8_t> seen((size_t) n_vocab, 0);
+    llama_token last = -1;
+    size_t n_first = 0;
+    size_t n_out_of_order = 0;
+    for (const std::string & m : merges) {
+        const size_t sp = m.find(' ');
+        if (sp == std::string::npos) {
+            continue;
+        }
+        const llama_token id = vocab.text_to_token(m.substr(0, sp) + m.substr(sp + 1));
+        if (id == LLAMA_TOKEN_NULL || id < 0 || id >= n_vocab || seen[(size_t) id]) {
+            continue;
+        }
+        seen[(size_t) id] = 1;
+        n_first++;
+        if (id < last) {
+            n_out_of_order++;
+        }
+        last = std::max(last, id);
+    }
+    if (n_first < (size_t) n_vocab / 2 || n_out_of_order > 0) {
+        why = format("token ids do not follow BPE merge order (%zu of %zu merge-produced tokens out of order)", n_out_of_order, n_first);
+        return false;
+    }
+    return true;
+}
+
+std::shared_ptr<const llama_mtp_draft_vocab> llama_model::mtp_draft_vocab_get(int32_t n_keep, const llama_model * head_src) const {
+    if (n_keep <= 0) {
+        return nullptr;
+    }
+    // a shared MTP sidecar (qwen4exp nextn_shared_target_tensors) has no LM head of its own and scores
+    // with the target's: take the subset rows from there. The graph borrows the same tensor.
+    const ggml_tensor * out = output;
+    if (out == nullptr && head_src != nullptr && head_src != this) {
+        if (head_src->hparams.n_embd != hparams.n_embd || head_src->vocab.n_tokens() != vocab.n_tokens()) {
+            LLAMA_LOG_WARN("%s: mtp_draft_vocab = %d ignored: draft and target LM heads disagree in shape\n", __func__, n_keep);
+            return nullptr;
+        }
+        out = head_src->output;
+    }
+    // probe contexts (common_fit_params) use a model with unallocated weights: no subset
+    if (out == nullptr || out->buffer == nullptr || out->data == nullptr) {
+        if (output == nullptr && head_src == nullptr) {
+            LLAMA_LOG_WARN("%s: mtp_draft_vocab = %d ignored: the draft has no LM head and no target to borrow one from\n", __func__, n_keep);
+        }
+        return nullptr;
+    }
+    // only the qwen35, qwen35moe and qwen4exp MTP graphs use the subset, and only when the MTP block scores with the model LM head
+    // the rows of an EXL3 head are not contiguous in its trellis
+    if ((arch != LLM_ARCH_QWEN35 && arch != LLM_ARCH_QWEN35MOE && arch != LLM_ARCH_QWEN4EXP) || hparams.n_layer_nextn == 0 ||
+            layers[hparams.n_layer()].nextn.shared_head_head != nullptr || exl3.linears.count(out)) {
+        LLAMA_LOG_WARN("%s: mtp_draft_vocab = %d ignored: not supported for this model\n", __func__, n_keep);
+        return nullptr;
+    }
+    const int n_vocab = (int) vocab.n_tokens();
+    if (n_keep >= n_vocab) {
+        return nullptr;
+    }
+
+    const ggml_backend_buffer_type_t buft = ggml_backend_buffer_get_type(out->buffer);
+
+    // the lock covers the build, so that contexts created at the same time with the same n_keep share one subset
+    std::lock_guard<std::mutex> lock(pimpl->mtp_draft_mutex);
+
+    auto & cache = pimpl->mtp_draft_cache;
+    for (auto it = cache.begin(); it != cache.end(); ) {
+        it = it->second.expired() ? cache.erase(it) : std::next(it);
+    }
+    const auto key = std::make_pair(n_keep, buft);
+    if (auto it = cache.find(key); it != cache.end()) {
+        return it->second.lock();
+    }
+
+    std::string why;
+    if (!mtp_draft_vocab_ids_follow_merge_order(vocab, why)) {
+        LLAMA_LOG_ERROR("%s: mtp_draft_vocab = %d ignored: %s\n", __func__, n_keep, why.c_str());
+        return nullptr;
+    }
+    std::vector<int64_t> ids;
+    ids.reserve(n_vocab);
+    for (int t = 0; t < n_vocab; ++t) {
+        const int attr = (int) vocab.token_get_attr(t);
+        if (t < n_keep || (attr & (LLAMA_TOKEN_ATTR_CONTROL | LLAMA_TOKEN_ATTR_USER_DEFINED))) {
+            ids.push_back(t);
+        }
+    }
+    const int64_t n_sel = (int64_t) ids.size();
+    if (n_sel >= out->ne[1]) {
+        return nullptr;
+    }
+    const size_t row_bytes = out->nb[1];
+    std::vector<uint8_t> host((size_t) n_sel * row_bytes);
+    for (size_t j = 0; j < ids.size(); ) {
+        size_t k = j;
+        while (k + 1 < ids.size() && ids[k + 1] == ids[k] + 1) {
+            k++;
+        }
+        ggml_backend_tensor_get(out, host.data() + j * row_bytes, (size_t) ids[j] * row_bytes, (k - j + 1) * row_bytes);
+        j = k + 1;
+    }
+
+    auto res = std::make_shared<llama_mtp_draft_vocab>();
+    res->n_keep = n_keep;
+
+    ggml_init_params ip = { 2 * ggml_tensor_overhead(), nullptr, true };
+    res->ctx.reset(ggml_init(ip));
+    res->head = ggml_new_tensor_2d(res->ctx.get(), out->type, out->ne[0], n_sel);
+    res->ids  = ggml_new_tensor_1d(res->ctx.get(), GGML_TYPE_I64, n_sel);
+    ggml_format_name(res->head, "mtp_draft_head_%d", n_keep);
+    ggml_format_name(res->ids,  "mtp_draft_ids_%d",  n_keep);
+    res->buf.reset(ggml_backend_alloc_ctx_tensors_from_buft(res->ctx.get(), buft));
+    if (!res->buf) {
+        LLAMA_LOG_ERROR("%s: mtp_draft_vocab = %d: buffer allocation failed, drafting over the full vocabulary\n", __func__, n_keep);
+        return nullptr;
+    }
+    ggml_backend_buffer_set_usage(res->buf.get(), GGML_BACKEND_BUFFER_USAGE_WEIGHTS);
+    ggml_backend_tensor_set(res->head, host.data(), 0, host.size());
+    ggml_backend_tensor_set(res->ids, ids.data(), 0, ids.size() * sizeof(int64_t));
+
+    LLAMA_LOG_INFO("%s: mtp_draft_vocab = %d: MTP draft head uses %lld of %lld rows (%.2f MiB of %s, %s)\n", __func__, n_keep,
+                   (long long) n_sel, (long long) out->ne[1], (double) (n_sel * row_bytes) / 1048576.0, ggml_type_name(out->type),
+                   ggml_backend_buft_name(buft));
+
+    cache[key] = res;
+
+    return res;
 }
 
 llama_rope_params llama_model::get_rope_params(const llama_cparams & cparams, int il) const {
@@ -3427,11 +3822,45 @@ llama_memory_i * llama_model::create_memory(const llama_memory_params & params, 
         // checks
         default:
             {
-                // Dense MTP heads use a plain attention KV cache instead of the hybrid wrapper.
+                // Dense MTP heads use a plain attention KV cache instead of the hybrid wrapper. The qwen4exp
+                // draft head with an indexer runs the same sparse attention as the trunk, so its MTP context
+                // gets an indexer cache (hybrid-idx memory holding only the nextn layer) instead.
                 const bool mtp_on_hybrid_qwen =
                     params.ctx_type == LLAMA_CONTEXT_TYPE_MTP &&
                     (arch == LLM_ARCH_QWEN3NEXT || arch == LLM_ARCH_QWEN35 || arch == LLM_ARCH_QWEN35MOE ||
-                     arch == LLM_ARCH_BAILINGMOE3);
+                     arch == LLM_ARCH_BAILINGMOE3 ||
+                     (arch == LLM_ARCH_QWEN4EXP && hparams.indexer_head_size == 0));
+
+                if (params.ctx_type == LLAMA_CONTEXT_TYPE_MTP && arch == LLM_ARCH_QWEN4EXP &&
+                        hparams.indexer_head_size > 0) {
+                    llama_memory_hybrid_idx::layer_filter_cb f_attn =
+                        [&](uint32_t il) { return il >= hparams.n_layer(); };
+                    llama_memory_hybrid_idx::layer_filter_cb f_recr =
+                        [&](uint32_t /*il*/) { return false; };          // the nextn layer is not recurrent
+                    llama_memory_hybrid_idx::layer_filter_cb f_idx =
+                        [&](uint32_t il) { return il >= hparams.n_layer(); };
+                    LLAMA_LOG_INFO("%s: MTP context uses a hybrid-idx memory (sparse draft attention)\n", __func__);
+                    return new llama_memory_hybrid_idx(
+                        /* model             */ *this,
+                        /* no_alloc          */ params.no_alloc,
+                        /* attn_type_k       */ params.type_k,
+                        /* attn_type_v       */ params.type_v,
+                        /* attn_v_trans      */ !cparams.flash_attn,
+                        /* attn_kv_size      */ cparams.n_ctx_seq,
+                        /* attn_n_swa        */ hparams.n_swa,
+                        /* attn_swa_type     */ hparams.swa_type,
+                        /* recurrent_type_k  */ GGML_TYPE_F32,
+                        /* recurrent_type_v  */ GGML_TYPE_F32,
+                        /* recurrent_kv_size */ std::max((uint32_t) 1, cparams.n_seq_max),
+                        /* n_seq_max         */ cparams.n_seq_max,
+                        /* n_rs_seq          */ cparams.n_rs_seq,
+                        /* rs_replay         */ cparams.rs_replay,
+                        /* offload           */ cparams.offload_kqv,
+                        /* unified           */ cparams.kv_unified,
+                        /* filter_attn       */ std::move(f_attn),
+                        /* filter_recr       */ std::move(f_recr),
+                        /* filter_idx        */ std::move(f_idx));
+                }
 
                 const bool mtp_on_hybrid_nemotron =
                     params.ctx_type == LLAMA_CONTEXT_TYPE_MTP && arch == LLM_ARCH_NEMOTRON_H_MOE;
@@ -3722,6 +4151,7 @@ llama_model_params llama_model_default_params() {
         /*.no_host                     =*/ false,
         /*.no_alloc                    =*/ false,
         /*.load_mtp                    =*/ false,
+        /*.path_ple                    =*/ nullptr,
     };
 
     return result;
@@ -4292,7 +4722,10 @@ llama_model_base::nextn_flags_t llama_model_base::nextn_flags(llama_model_loader
         if (ml.get_weight(tn(trunk_probe, "weight", 0).str().c_str()) == nullptr) {
             trunk = TENSOR_NOT_REQUIRED;
         }
-        if (ml.get_weight(tn(LLM_TENSOR_NEXTN_EH_PROJ, "weight", hparams.n_layer()).str().c_str()) == nullptr) {
+        // an EXL3 eh_proj is stored as its trellis (llama_model_loader::create_tensor)
+        const std::string eh_proj = tn(LLM_TENSOR_NEXTN_EH_PROJ, "weight", hparams.n_layer()).str();
+        if (ml.get_weight(eh_proj.c_str()) == nullptr &&
+                ml.get_weight((eh_proj.substr(0, eh_proj.size() - strlen("weight")) + "exl3_trellis").c_str()) == nullptr) {
             mtp = TENSOR_NOT_REQUIRED;
         }
     }

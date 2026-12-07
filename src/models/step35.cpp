@@ -270,7 +270,7 @@ llama_model_step35::graph::graph(const llm_graph_params & params) : llm_graph_co
             }
 
             // output projection
-            cur = build_lora_mm(model.layers[il].wo, attn_out);
+            cur = build_lora_mm(model.layers[il].wo, attn_out, model.layers[il].wo_s);
             cb(cur, "attn_proj", il);
         }
 
@@ -344,7 +344,7 @@ llama_model_step35::graph::graph(const llm_graph_params & params) : llm_graph_co
     cb(cur, "result_norm", -1);
     res->t_embd = cur;
 
-    cur = build_lora_mm(model.output, cur);
+    cur = build_lora_mm(model.output, cur, model.output_s);
     cb(cur, "result_output", -1);
     res->t_logits = cur;
 }
@@ -462,7 +462,7 @@ llama_model_step35::graph_mtp::graph_mtp(const llm_graph_params & params)
         cb(attn_out, "mtp_attn_gated", il);
     }
 
-    cur = build_lora_mm(layer.wo, attn_out);
+    cur = build_lora_mm(layer.wo, attn_out, layer.wo_s);
     cb(cur, "mtp_attn_proj", il);
 
     cur = ggml_add(ctx0, cur, inpSA);

@@ -54,7 +54,6 @@ export type {
 export type {
 	AttachmentMenuItem,
 	ChatUploadedFile,
-	ChatUploadedVoice,
 	ChatAttachmentDisplayItem,
 	ChatMessageSiblingInfo,
 	ChatMessageActions,
@@ -223,7 +222,6 @@ export type {
 	AgenticFlowParams,
 	AgenticFlowResult,
 	SteeringMessage,
-	PendingPermissionRequest,
 	AgenticSection,
 	ToolResultLine,
 	ContinueIntent

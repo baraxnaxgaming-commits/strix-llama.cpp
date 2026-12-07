@@ -263,6 +263,8 @@ public:
 
     bool empty() const { return tokens.empty(); }
 
+    bool has_media() const { return !map_idx_to_media.empty(); }
+
     void clear() {
         map_idx_to_media.clear();
         tokens.clear();
@@ -400,6 +402,13 @@ struct server_chat_params {
     bool enable_thinking = true;
     int  reasoning_budget = -1;
     std::string reasoning_budget_message;
+    float       reasoning_budget_soft_ratio = -1.0f;
+    std::string reasoning_budget_soft_message;
+    float       reasoning_budget_soft2_ratio = -1.0f;
+    std::string reasoning_budget_soft2_message;
+    std::string reasoning_budget_intro_message;
+    std::string reasoning_budget_intro_mode = "every";
+    int         reasoning_budget_grace_tokens = 0;
     std::string media_path;
     bool media_allow_private_urls = false;
     bool force_pure_content = false;

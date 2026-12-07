@@ -191,7 +191,7 @@ class GGUFReader:
                 raise ValueError(f'Declared general.alignment ({self.alignment}) exceeds the size of the input file ({self.data.nbytes} bytes)')
         padding = offs % self.alignment
         if padding != 0:
-            offs += int(self.alignment - padding)
+            offs += self.alignment - padding
         self.data_offset = offs
         self._build_tensors(offs, tensors_fields)
 
@@ -359,9 +359,7 @@ class GGUFReader:
             np_dims = tuple(reversed(dims.tolist()))
             block_size, type_size = GGML_QUANT_SIZES[ggml_type]
             n_bytes = n_elems * type_size // block_size
-            data_offs = start_offs + int(offset_tensor[0])
-            if data_offs + n_bytes > self.data.nbytes:
-                raise ValueError(f'Tensor {tensor_name} data exceeds file size {self.data.nbytes}')
+            data_offs = int(start_offs + offset_tensor[0])
             item_type: npt.DTypeLike
             if ggml_type == GGMLQuantizationType.F16:
                 item_count = n_elems

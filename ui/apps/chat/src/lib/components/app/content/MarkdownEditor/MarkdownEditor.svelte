@@ -88,9 +88,9 @@
 		{ fontSize: '0.875rem', fontWeight: '600', tag: tags.heading6 },
 		{ fontWeight: '600', tag: tags.strong },
 		{ fontStyle: 'italic', tag: tags.emphasis },
-		{ color: 'var(--fg-muted)', fontStyle: 'italic', tag: tags.quote },
+		{ color: 'var(--muted-foreground)', fontStyle: 'italic', tag: tags.quote },
 		{ opacity: '0.7', tag: tags.strikethrough, textDecoration: 'line-through' },
-		{ fontFamily: 'var(--font-mono)', tag: tags.monospace }
+		{ fontFamily: 'var(--font-mono)', fontSize: '0.875rem', tag: tags.monospace }
 	]);
 
 	// The markdown language alone: markdown() would also bring the html, css and
@@ -352,7 +352,7 @@
 
 	div :global(.cm-content) {
 		padding: 0;
-		caret-color: var(--fg-default);
+		caret-color: var(--foreground);
 	}
 
 	div :global(.cm-line) {
@@ -360,7 +360,7 @@
 	}
 
 	div :global(.cm-placeholder) {
-		color: var(--fg-muted);
+		color: var(--muted-foreground);
 		text-shadow: var(--text-shadow-engraved);
 	}
 
@@ -392,25 +392,26 @@
 	div :global(.cm-md-raw-code) {
 		padding-inline: 1rem;
 		font-family: var(--font-mono);
-		background: var(--surface-code);
-		border-inline: 1px solid color-mix(in oklch, var(--line-default) 30%, transparent);
+		font-size: 0.875rem;
+		background: var(--code-background);
+		border-inline: 1px solid color-mix(in oklch, var(--border) 30%, transparent);
 	}
 
 	div :global(.cm-md-raw-code-first) {
 		padding-top: 0.75rem;
-		border-top: 1px solid color-mix(in oklch, var(--line-default) 30%, transparent);
+		border-top: 1px solid color-mix(in oklch, var(--border) 30%, transparent);
 		border-radius: 0.75rem 0.75rem 0 0;
 	}
 
 	div :global(.cm-md-raw-code-last) {
 		padding-bottom: 0.75rem;
-		border-bottom: 1px solid color-mix(in oklch, var(--line-default) 30%, transparent);
+		border-bottom: 1px solid color-mix(in oklch, var(--border) 30%, transparent);
 		border-radius: 0 0 0.75rem 0.75rem;
 	}
 
 	/* A link reference definition renders to nothing, so it stays raw and muted */
 	div :global(.cm-md-raw-definition) {
-		color: var(--fg-muted);
+		color: var(--muted-foreground);
 		font-size: 0.875rem;
 	}
 </style>

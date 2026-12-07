@@ -174,12 +174,7 @@ llama_model_afmoe::graph::graph(const llm_graph_params & params) : llm_graph_con
             cb(cur, "attn_gated", il);
 
             // now apply output projection
-            if (il == n_layer - 1 && inp_out_ids) {
-                cur   = ggml_get_rows(ctx0,   cur, inp_out_ids);
-                inpSA = ggml_get_rows(ctx0, inpSA, inp_out_ids);
-            }
-
-            cur = build_lora_mm(model.layers[il].wo, cur);
+            cur = build_lora_mm(model.layers[il].wo, cur, model.layers[il].wo_s);
             cb(cur, "attn_o_proj", il);
         }
 
@@ -188,6 +183,11 @@ llama_model_afmoe::graph::graph(const llm_graph_params & params) : llm_graph_con
                 model.layers[il].attn_post_norm, NULL,
                 LLM_NORM_RMS, il);
         cb(cur, "attn_post_norm", il);
+
+        if (il == n_layer - 1 && inp_out_ids) {
+            cur   = ggml_get_rows(ctx0,   cur, inp_out_ids);
+            inpSA = ggml_get_rows(ctx0, inpSA, inp_out_ids);
+        }
 
         ggml_tensor * ffn_inp = ggml_add(ctx0, cur, inpSA);
         cb(ffn_inp, "ffn_inp", il);
@@ -265,7 +265,7 @@ llama_model_afmoe::graph::graph(const llm_graph_params & params) : llm_graph_con
     res->t_embd = cur;
 
     // lm_head
-    cur = build_lora_mm(model.output, cur);
+    cur = build_lora_mm(model.output, cur, model.output_s);
     cb(cur, "result_output", -1);
     res->t_logits = cur;
 }
